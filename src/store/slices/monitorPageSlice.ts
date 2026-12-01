@@ -156,6 +156,7 @@ interface IMonitoringPageSlice {
       visibleTable: string
       selectedTab: number
       selectedComparisonTab: number
+      qualityGroupByParam: string
       isMosaic: boolean
       showMisclassifiedOnly: boolean
       sortRocByAuc: boolean
@@ -289,6 +290,7 @@ const initialState: IMonitoringPageSlice = {
   visibleTable: 'workflows',
   selectedTab: 0,
   selectedComparisonTab: 0,
+  qualityGroupByParam: '',
   isMosaic: true,
   showMisclassifiedOnly: false,
   sortRocByAuc: false,
@@ -413,6 +415,9 @@ export const monitoringPageSlice = createSlice({
     },
     setSelectedComparisonTab: (state, action) => {
       state.selectedComparisonTab = action.payload;
+    },
+    setQualityGroupByParam: (state, action) => {
+      state.qualityGroupByParam = action.payload;
     },
     setIsMosaic: (state, action) => {
       state.isMosaic = action.payload;
@@ -1007,7 +1012,7 @@ export const fetchComparativeUmap = createAsyncThunk(
   },
 );
 
-export const { setParallel, setWorkflowsTable, setScheduledTable, setVisibleTable, setSelectedTab, setSelectedComparisonTab, toggleWorkflowSelection, bulkToggleWorkflowSelection, setGroupBy,
+export const { setParallel, setWorkflowsTable, setScheduledTable, setVisibleTable, setSelectedTab, setSelectedComparisonTab, setQualityGroupByParam, toggleWorkflowSelection, bulkToggleWorkflowSelection, setGroupBy,
   setHoveredWorkflow, updateWorkflowRatingLocally, setSelectedModelComparisonChart, setSelectedExecutionsView, setCommonDataAssets, setDataAssetsControlPanel, setIsMosaic, setShowMisclassifiedOnly, setComparativeModelInstanceControlPanel,
   setExpandedGroup, setExpandedWorkflowTrace, setSelectedDataset, setDataComparisonViewMode, setDataComparisonSelectedColumns, setComparativeVisibleMetrics, setSelectedSpaces, setSortRocByAuc, setSortConfusionByF1, setTraceFilters, resetMonitoringPage
 } = monitoringPageSlice.actions;

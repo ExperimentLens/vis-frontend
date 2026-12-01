@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, Box, CircularProgress, Grid, Stack, Typography } from '@mui/material';
 import SearchableSelect from '../../../../shared/components/searchable-select';
+import { setQualityGroupByParam } from '../../../../store/slices/monitorPageSlice';
+import { useAppDispatch, useAppSelector } from '../../../../store/store';
 import type { TraceDetail } from '../../../../shared/models/observability/trace-detail';
 import {
   compareToBaseline,
@@ -57,8 +59,11 @@ export default function QualityTab({ details, tracesLoading, runNameById }: Prop
   );
 
   // Only explicit choices are stored, so the defaults keep following the data while
-  // runs are still arriving.
-  const [chosenParam, setChosenParam] = useState('');
+  // runs are still arriving. The group-by choice lives in redux (not useState) so it
+  // survives leaving and returning to this tab, which unmounts the component.
+  const dispatch = useAppDispatch();
+  const chosenParam = useAppSelector(state => state.monitorPage.qualityGroupByParam);
+  const setChosenParam = useCallback((value: string) => dispatch(setQualityGroupByParam(value)), [dispatch]);
   const [chosenBaseline, setChosenBaseline] = useState('');
   const [chosenMetric, setChosenMetric] = useState('');
 
