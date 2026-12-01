@@ -121,6 +121,9 @@ interface IMonitoringPageSlice {
         columns: CustomGridColDef[]
         visibleColumns: CustomGridColDef[]
         columnsVisibilityModel: { [field: string]: boolean }
+        // Fields the user explicitly toggled in "Visible Columns" — the auto visibility
+        // effects (new columns arriving, columns with no data) must not override these.
+        columnsVisibilityOverrides: { [field: string]: boolean }
         aggregatedRows: WorkflowTableRow[]
         groupBy: string[]
         expandedGroups: string[]
@@ -255,6 +258,7 @@ const initialState: IMonitoringPageSlice = {
     columns: [],
     visibleColumns: [],
     columnsVisibilityModel: {},
+    columnsVisibilityOverrides: {},
     aggregatedRows: [],
     groupBy: [],
     expandedGroups: [],

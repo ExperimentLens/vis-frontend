@@ -1394,7 +1394,11 @@ export default function WorkflowTable() {
       const columnsChanged = newFieldSignature !== existingFieldSignature || !workflowsTable.initialized;
 
       const visibilityModel = columns.reduce((acc, col) => {
-        if (col.field === 'action') {
+        const override = workflowsTable.columnsVisibilityOverrides[col.field];
+
+        if (override !== undefined) {
+          acc[col.field] = override;
+        } else if (col.field === 'action') {
           acc[col.field] = showActionColumn;
         } else {
           acc[col.field] = true;
@@ -1425,6 +1429,14 @@ export default function WorkflowTable() {
       const newVisibilityModel = { ...workflowsTable.columnsVisibilityModel };
 
       workflowsTable.columns.forEach(column => {
+        const override = workflowsTable.columnsVisibilityOverrides[column.field];
+
+        if (override !== undefined) {
+          newVisibilityModel[column.field] = override;
+
+          return;
+        }
+
         const shouldBeVisible = columnsWithData.includes(column.field) ||
                                ['workflowId', 'status', 'action', 'rating'].includes(column.field);
 

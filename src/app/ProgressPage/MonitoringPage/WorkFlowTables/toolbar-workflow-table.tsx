@@ -83,6 +83,7 @@ export default function ToolBarWorkflow(props: ToolBarWorkflowProps) {
   const selectedTab = useAppSelector((state: RootState) => state.monitorPage.selectedTab);
   const wfVisibleColumns = useAppSelector((state: RootState) => state.monitorPage.workflowsTable.visibleColumns);
   const wfColumnsVisibilityModel = useAppSelector((state: RootState) => state.monitorPage.workflowsTable.columnsVisibilityModel);
+  const wfColumnsVisibilityOverrides = useAppSelector((state: RootState) => state.monitorPage.workflowsTable.columnsVisibilityOverrides);
   const wfGroupBy = useAppSelector((state: RootState) => state.monitorPage.workflowsTable.groupBy);
   const wfSelectedSpaces = useAppSelector((state: RootState) => state.monitorPage.workflowsTable.selectedSpaces);
   const schColumns = useAppSelector((state: RootState) => state.monitorPage.scheduledTable.columns);
@@ -93,10 +94,11 @@ export default function ToolBarWorkflow(props: ToolBarWorkflowProps) {
     () => ({
       visibleColumns: wfVisibleColumns,
       columnsVisibilityModel: wfColumnsVisibilityModel,
+      columnsVisibilityOverrides: wfColumnsVisibilityOverrides,
       groupBy: wfGroupBy,
       selectedSpaces: wfSelectedSpaces,
     }),
-    [wfVisibleColumns, wfColumnsVisibilityModel, wfGroupBy, wfSelectedSpaces],
+    [wfVisibleColumns, wfColumnsVisibilityModel, wfColumnsVisibilityOverrides, wfGroupBy, wfSelectedSpaces],
   );
   const scheduledTable = useMemo(
     () => ({
@@ -205,10 +207,17 @@ export default function ToolBarWorkflow(props: ToolBarWorkflowProps) {
 
   const handleColumnToggle = (field: string) => {
     if (visibleTable === 'workflows') {
+      const nextValue = !workflowsTable.columnsVisibilityModel[field];
+
       dispatch(setWorkflowsTable({
         columnsVisibilityModel: {
           ...workflowsTable.columnsVisibilityModel,
-          [field]: !workflowsTable.columnsVisibilityModel[field],
+          [field]: nextValue,
+        },
+        // Remembered so later data refreshes don't silently undo this choice.
+        columnsVisibilityOverrides: {
+          ...workflowsTable.columnsVisibilityOverrides,
+          [field]: nextValue,
         },
       }));
     } else {
