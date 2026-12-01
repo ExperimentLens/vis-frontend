@@ -27,6 +27,7 @@ import ScheduleIcon from '@mui/icons-material/Schedule';
 import type { WorkflowTableRow } from '../../../../store/slices/monitorPageSlice';
 import { createWorkflow, setWorkflowsData, stateController } from '../../../../store/slices/progressPageSlice';
 import ControlPointDuplicateIcon from '@mui/icons-material/ControlPointDuplicate';
+import FilterListIcon from '@mui/icons-material/FilterList';
 import { SectionHeader } from '../../../../shared/components/responsive-card-table';
 import { menuPaperSx } from '../../../../shared/styles/card-surface';
 import SearchableSelect from '../../../../shared/components/searchable-select';
@@ -1617,18 +1618,22 @@ export default function WorkflowTable() {
           elevation: 0,
           sx: [
             menuPaperSx({ width: 380 }),
-            { p: 1.25, maxHeight: 'none', overflowY: 'auto' },
+            { maxHeight: 'none' },
           ],
         }}
       >
-        <FilterBar
-          columns={workflowsTable.columns}
-          filters={workflowsTable.filters}
-          onFilterChange={handleFilterChange}
-          onAddFilter={handleAddFilter}
-          onRemoveFilter={handleRemoveFilter}
-          valueSuggestions={valueSuggestions}
-        />
+        <SectionHeader icon={<FilterListIcon fontSize="small" />} title="Filters" />
+
+        <Box sx={{ p: 1.25, overflowY: 'auto' }}>
+          <FilterBar
+            columns={workflowsTable.columns}
+            filters={workflowsTable.filters}
+            onFilterChange={handleFilterChange}
+            onAddFilter={handleAddFilter}
+            onRemoveFilter={handleRemoveFilter}
+            valueSuggestions={valueSuggestions}
+          />
+        </Box>
       </Popover>
 
       <Box sx={{ flex: 1, minHeight: 0, width: '100%' }}>
