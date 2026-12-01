@@ -238,6 +238,15 @@ const ComparisonMetricsCharts: React.FC = () => {
     });
   };
 
+  // Metric cells on a table row are formatted strings (see handleAggregation in
+  // workflow-table.tsx), so parse them back to numbers the same way here.
+  const parseMetricCell = (raw: unknown): number => {
+    if (typeof raw === 'number') return raw;
+    if (typeof raw === 'string' && raw.trim() !== '') return Number(raw.replace(/,/g, ''));
+
+    return NaN;
+  };
+
   const pickLatestMetricValue = (series: IMetric[] | undefined): number | null => {
     if (!series || series.length === 0) return null;
 
@@ -271,9 +280,17 @@ const ComparisonMetricsCharts: React.FC = () => {
         workflowsTable.aggregatedRows
           .filter(row => selectedGroupIds.includes(row.id))
           .forEach(row => {
-            const value = row[metricName];
+            // One point per member (not the pre-averaged group value) — enough
+            // of these let the chart draw a boxplot instead of a single bar,
+            // so the spread across a group's runs isn't hidden behind the mean.
+            const memberIds = workflowsTable.grouppedWorkflows[row.id] ?? [];
 
-            if (typeof value === 'number' && !isNaN(value)) {
+            memberIds.forEach(memberWorkflowId => {
+              const memberRow = workflowsTable.filteredRows.find(r => r.id === memberWorkflowId);
+              const value = parseMetricCell(memberRow?.[metricName]);
+
+              if (!Number.isFinite(value)) return;
+
               const enriched: BaseMetric = {
                 id: row.id,
                 name: metricName,
@@ -287,7 +304,7 @@ const ComparisonMetricsCharts: React.FC = () => {
               });
 
               groupedMetrics[metricName].push(enriched);
-            }
+            });
           });
 
         selectedMemberIds.forEach(workflowId => {
@@ -349,7 +366,11 @@ const ComparisonMetricsCharts: React.FC = () => {
     });
   }
 
-  const metricNames = comparativeVisibleMetrics.filter((m) => groupedMetrics[m]);
+  // An empty array is still truthy, so a plain `groupedMetrics[m]` check let a
+  // metric with zero valid points through — Math.min/max on [] then produced
+  // an Infinity/-Infinity y-domain and silently crashed that chart's Vega-Lite
+  // embed, leaving the card blank.
+  const metricNames = comparativeVisibleMetrics.filter((m) => groupedMetrics[m]?.length);
 
   // --- Hyperparameter × metric pivot table --------------------------------
   // One row per selected workflow, one column per distinct param it logged
@@ -481,7 +502,44 @@ const ComparisonMetricsCharts: React.FC = () => {
       color: workflowsTable.workflowColors[id] || '#000000',
     }));
 
-    const numericValues = metricSeries
+    // Grouped view: split each group's member points into boxplot groups
+    // (enough members to show a real distribution) and bar groups (too few
+    // members, or an individually-expanded single workflow) — those collapse
+    // to one averaged point each, same as every group used to render.
+    const MIN_BOX_MEMBERS = 3;
+
+    let boxData: BaseMetric[] = [];
+    let barData: BaseMetric[] = metricSeries;
+
+    if (isGrouped) {
+      const byId = new Map<string, BaseMetric[]>();
+
+      metricSeries.forEach(d => {
+        const key = String(d.id);
+        const bucket = byId.get(key);
+
+        if (bucket) bucket.push(d); else byId.set(key, [d]);
+      });
+
+      boxData = [];
+      barData = [];
+
+      byId.forEach(points => {
+        if (points[0]?.isGroup && points.length >= MIN_BOX_MEMBERS) {
+          boxData.push(...points);
+        } else if (points[0]?.isGroup) {
+          const avg = points.reduce((sum, p) => sum + p.value, 0) / points.length;
+
+          barData.push({ ...points[0], value: Number(avg.toFixed(3)) });
+        } else {
+          barData.push(...points);
+        }
+      });
+    }
+
+    const hasBoxLayer = boxData.length > 0;
+
+    const numericValues = [...boxData, ...barData]
       .map(d => d.value)
       .filter((v): v is number => typeof v === 'number' && !Number.isNaN(v));
 
@@ -532,82 +590,140 @@ const ComparisonMetricsCharts: React.FC = () => {
     const barCount = new Set(metricSeries.map(d => String(d[xField]))).size;
     const barPaddingOuter = Math.max(0.05, (2.1 - barCount) / 2);
 
-    // Vega-Lite spec
-    const chartSpec = {
-      params: [
-        {
-          name: 'hover',
-          select: { type: 'point', fields: ['id'], on: 'mouseover', clear: 'mouseout' },
-        },
-        // Highlight target, updated imperatively (see registerView / hover effect)
-        // so hovering never changes the spec content and never re-embeds Vega.
-        { name: 'hoveredId', value: '' },
-      ],
-      mark: groupedTooltipExpr
-        ? { ...mark, tooltip: { expr: groupedTooltipExpr } }
-        : mark,
-      encoding: {
-        x: {
-          field: xField,
-          type: xType,
-          ...(isLineChart ? {} : { scale: { paddingInner: 0.1, paddingOuter: barPaddingOuter } }),
-          axis: {
-            title: xTitle,
-            ...(xType === 'temporal' ? { format: '%b %d %H:%M' } : { labels: false }),
-          },
-        },
-        y: {
-          field: 'value',
-          type: 'quantitative',
-          axis: { title: metricName },
-          scale: yScale,
-        },
-        color: {
-          field: 'id',
-          type: 'nominal',
-          scale: {
-            domain: workflowColorScale.map(w => w.id),
-            range: workflowColorScale.map(w => w.color),
-          },
-          legend: null,
-        },
-        // Static highlight driven by the `hoveredId` signal: dim non-hovered
-        // marks; when nothing is hovered (signal === '') everything is full
-        // opacity. Stroke outline only for bars — for lines the colour *is* the
-        // stroke, so overriding it would hide the line.
-        opacity: {
-          condition: { test: "hoveredId === '' || datum.id === hoveredId", value: 1 },
-          value: 0.35,
-        },
-        ...(isLineChart ? {} : {
-          strokeWidth: {
-            condition: { test: "hoveredId !== '' && datum.id === hoveredId", value: 3 },
-            value: 0,
-          },
-          stroke: {
-            condition: { test: "hoveredId !== '' && datum.id === hoveredId", value: '#000' },
-            value: 'transparent',
-          },
-        }),
-        ...(isGrouped ? {} : { tooltip: [
-          { field: 'id', type: 'nominal', title: 'Workflow' },
-          ...workflowsTable.groupBy.map(field => ({
-            field,
-            type: 'nominal',
-            title: field
-          })),
-          ...(isLineChart && xField !== 'id'
-            ? [{ field: xField, type: xType, title: xTitle }]
-            : []),
-          {
-            field: 'value',
-            type: 'quantitative',
-            title: 'Value',
-          },
-        ] }),
-      },
-      data: { values: metricSeries },
+    // The "hover" point selection binds a mouseover listener; it's only kept
+    // on plain (non-composite) layers. A boxplot mark expands internally into
+    // several primitive sub-layers, and sharing an event-bound selection with
+    // it via top-level `params` gets that selection's signal ("hover_tuple")
+    // compiled more than once — Vega then throws "Duplicate signal name" and
+    // the whole embed aborts. The static `hoveredId` signal has no listener,
+    // so it's safe to keep shared/top-level across every layer.
+    const hoverSelection = {
+      name: 'hover',
+      select: { type: 'point', fields: ['id'], on: 'mouseover', clear: 'mouseout' },
     };
+    // Highlight target, updated imperatively (see registerView / hover effect)
+    // so hovering never changes the spec content and never re-embeds Vega.
+    const hoveredIdSignal = { name: 'hoveredId', value: '' };
+    const hoverParams = [hoverSelection, hoveredIdSignal];
+
+    // Shared across both the single-mark and layered (box + bar) specs below.
+    const sharedEncoding = {
+      x: {
+        field: xField,
+        type: xType,
+        ...(isLineChart ? {} : { scale: { paddingInner: 0.1, paddingOuter: barPaddingOuter } }),
+        axis: {
+          title: xTitle,
+          ...(xType === 'temporal' ? { format: '%b %d %H:%M' } : { labels: false }),
+        },
+      },
+      y: {
+        field: 'value',
+        type: 'quantitative',
+        axis: { title: metricName },
+        scale: yScale,
+      },
+      color: {
+        field: 'id',
+        type: 'nominal',
+        scale: {
+          domain: workflowColorScale.map(w => w.id),
+          range: workflowColorScale.map(w => w.color),
+        },
+        legend: null,
+      },
+      // Static highlight driven by the `hoveredId` signal: dim non-hovered
+      // marks; when nothing is hovered (signal === '') everything is full
+      // opacity.
+      opacity: {
+        condition: { test: "hoveredId === '' || datum.id === hoveredId", value: 1 },
+        value: 0.35,
+      },
+    };
+
+    const strokeHighlight = {
+      // Stroke outline only for bars — for lines the colour *is* the stroke,
+      // so overriding it would hide the line; boxplot skips it too (dimming
+      // via opacity alone reads cleanly on a compound mark).
+      strokeWidth: {
+        condition: { test: "hoveredId !== '' && datum.id === hoveredId", value: 3 },
+        value: 0,
+      },
+      stroke: {
+        condition: { test: "hoveredId !== '' && datum.id === hoveredId", value: '#000' },
+        value: 'transparent',
+      },
+    };
+
+    const barMark = groupedTooltipExpr
+      ? { ...mark, tooltip: { expr: groupedTooltipExpr } }
+      : mark;
+
+    const barTooltipEncoding = isGrouped ? {} : { tooltip: [
+      { field: 'id', type: 'nominal', title: 'Workflow' },
+      ...workflowsTable.groupBy.map(field => ({
+        field,
+        type: 'nominal',
+        title: field
+      })),
+      ...(isLineChart && xField !== 'id'
+        ? [{ field: xField, type: xType, title: xTitle }]
+        : []),
+      {
+        field: 'value',
+        type: 'quantitative',
+        title: 'Value',
+      },
+    ] };
+
+    // Vega-Lite spec. A grouped chart with at least one group large enough
+    // for a boxplot layers it alongside a bar layer for the rest (small
+    // groups, individually-expanded members) — both share x/y/color/opacity.
+    // Everything else keeps the single mark/encoding shape used before.
+    const chartSpec = hasBoxLayer
+      ? {
+        params: [hoveredIdSignal],
+        encoding: sharedEncoding,
+        // Each layer below overrides this with its own shaped data; kept at
+        // the top level too so "Download Data as JSON" has something to read.
+        data: { values: [...boxData, ...barData] },
+        layer: [
+          {
+            data: { values: boxData },
+            mark: { type: 'boxplot', extent: 'min-max' },
+            encoding: {
+              // Explicit titles (not the auto-generated "Min of value" etc.)
+              // so the tooltip routing below can recognize a box summary.
+              tooltip: [
+                { field: 'label', type: 'nominal', title: 'Group' },
+                ...workflowsTable.groupBy.map(field => ({ field, type: 'nominal', title: field })),
+                { aggregate: 'min', field: 'value', title: 'Min' },
+                { aggregate: 'q1', field: 'value', title: 'Q1' },
+                { aggregate: 'median', field: 'value', title: 'Median' },
+                { aggregate: 'q3', field: 'value', title: 'Q3' },
+                { aggregate: 'max', field: 'value', title: 'Max' },
+                { aggregate: 'count', title: 'Runs' },
+              ],
+            },
+          },
+          ...(barData.length > 0 ? [{
+            data: { values: barData },
+            mark: barMark,
+            params: [hoverSelection],
+            encoding: strokeHighlight,
+          }] : []),
+        ],
+      }
+      : {
+        params: hoverParams,
+        mark: barMark,
+        encoding: {
+          ...sharedEncoding,
+          ...(isLineChart ? {} : strokeHighlight),
+          ...barTooltipEncoding,
+        },
+        data: { values: barData },
+      };
     const workflowTooltipHandler = createWorkflowTooltipHandler({
       metricName,
       // In grouped view only individual member bars use this handler.
@@ -621,10 +737,13 @@ const ComparisonMetricsCharts: React.FC = () => {
       highlightParams: isGrouped ? workflowsTable.groupBy : undefined,
     });
 
-    // Grouped view: member bars → workflow tooltip, group bars → default table.
+    // Grouped view: member bars → workflow tooltip, group bars and boxplot
+    // summaries (recognized by the "Median" field set on the box layer above)
+    // → the plain default table.
     const tooltipHandler: typeof workflowTooltipHandler = isGrouped
       ? (handler, event, item, value) => {
-        const isMember = value && typeof value === 'object' && 'id' in value && !('AVG Value' in value);
+        const isBoxSummary = value && typeof value === 'object' && 'Median' in value;
+        const isMember = !isBoxSummary && value && typeof value === 'object' && 'id' in value && !('AVG Value' in value);
 
         return (isMember ? workflowTooltipHandler : defaultTooltipHandler)(handler, event, item, value);
       }
@@ -645,7 +764,9 @@ const ComparisonMetricsCharts: React.FC = () => {
           sx={{ width: '100%', maxWidth: '100%' }}
           showSettings={true}
           tooltip={tooltipHandler}
-          enableSorting={!isLineChart}
+          // The sort control only knows how to re-sort a single bar mark —
+          // hide it rather than offer a no-op once a boxplot layer is present.
+          enableSorting={!isLineChart && !hasBoxLayer}
           signalListeners={signalListeners}
           onNewView={(view) => registerView(metricName, view)}
         />

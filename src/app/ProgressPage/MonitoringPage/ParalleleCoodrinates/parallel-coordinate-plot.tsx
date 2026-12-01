@@ -161,10 +161,17 @@ const ParallelCoordinatePlot = () => {
           foldArray.current = combined.slice(0, 10);
         }
       } else {
-        selected = options.includes(selected) ? selected : options[0] ?? '';  
-        foldArray.current = allAxes
-          .filter(name => name !== selected)
-          .slice(0, 10);
+        selected = options.includes(selected) ? selected : options[0] ?? '';
+
+        // Keep the user's own axis picks across data refreshes (polling re-fetches
+        // workflows.data on an interval); only fall back to the default top-10 when
+        // there's no prior pick, or none of it is still valid against this data.
+        const previousParams = (parallel.selectedParams ?? [])
+          .filter(name => name !== selected && allAxes.includes(name));
+
+        foldArray.current = previousParams.length > 0
+          ? previousParams
+          : allAxes.filter(name => name !== selected).slice(0, 10);
       }
 
       dispatch(
