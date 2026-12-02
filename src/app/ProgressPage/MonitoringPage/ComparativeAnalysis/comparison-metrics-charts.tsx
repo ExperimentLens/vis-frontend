@@ -142,7 +142,12 @@ const ComparisonMetricsCharts: React.FC = () => {
 
   // fetch first five common selected workflows metrics
   useEffect(() => {
-    if (workflowsTable.initialized && experimentId && !hasFetchedOnInit.current) {
+    if (
+      workflowsTable.initialized &&
+      experimentId &&
+      !hasFetchedOnInit.current &&
+      comparativeVisibleMetrics.length === 0
+    ) {
       const isGrouped = workflowsTable.groupBy.length > 0;
 
       const initialMetrics = (isGrouped
