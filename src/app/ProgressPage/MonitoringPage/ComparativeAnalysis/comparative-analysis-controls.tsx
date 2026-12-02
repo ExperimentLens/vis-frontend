@@ -20,8 +20,6 @@ import InstanceScatterControls from '../../../../shared/components/instance-scat
 import SettingsIcon from '@mui/icons-material/Settings';
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
 import { useMemo, useState } from 'react';
-import DownloadIcon from '@mui/icons-material/Download';
-import CodeIcon from '@mui/icons-material/Code';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import StorageIcon from '@mui/icons-material/Storage';
 import ViewColumnIcon from '@mui/icons-material/ViewColumn';
@@ -312,7 +310,7 @@ const ComparativeAnalysisControls = ()=> {
             />
           )}
 
-          {!isLlmExperiment && selectedModelComparisonChart === 'instanceView' && selectedComparisonTab === 1 && (
+          {!isLlmExperiment && selectedModelComparisonChart === 'instanceView' && selectedComparisonTab === COMPARE_TAB.MODELS && (
             <MisclassifiedToggle
               checked={showMisclassifiedOnly}
               onChange={(checked) => dispatch(setShowMisclassifiedOnly(checked))}
@@ -397,19 +395,6 @@ const ComparativeAnalysisControls = ()=> {
                     onUseUmapChange={(useUmap) =>
                       dispatch(setComparativeModelInstanceControlPanel({ useUmap }))
                     }
-                  />
-                </Box>
-                <Divider sx={{ opacity: 0.6 }} />
-                <Box sx={{ py: 0.5 }}>
-                  <CompactMenuItem
-                    icon={<DownloadIcon fontSize="small" />}
-                    primary="Download as PNG"
-                    secondary="Save chart as image"
-                  />
-                  <CompactMenuItem
-                    icon={<CodeIcon fontSize="small" />}
-                    primary="Download Data as JSON"
-                    secondary="Export chart's underlying data"
                   />
                 </Box>
               </Menu>
