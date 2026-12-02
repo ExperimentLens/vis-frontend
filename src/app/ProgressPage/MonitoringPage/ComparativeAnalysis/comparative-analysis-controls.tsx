@@ -1,5 +1,4 @@
 import { Box, Divider, IconButton, Menu, Tooltip } from '@mui/material';
-import CompactMenuItem from '../../../../shared/components/compact-menu-item';
 import type { RootState } from '../../../../store/store';
 import { useAppDispatch, useAppSelector } from '../../../../store/store';
 import { setComparativeModelInstanceControlPanel, setComparativeVisibleMetrics, setDataComparisonSelectedColumns, setDataComparisonViewMode, setIsMosaic, setSelectedDataset, setSelectedExecutionsView, setSelectedModelComparisonChart, setShowMisclassifiedOnly, setSortConfusionByF1, setSortRocByAuc } from '../../../../store/slices/monitorPageSlice';
@@ -7,11 +6,8 @@ import WindowRoundedIcon from '@mui/icons-material/WindowRounded';
 import RoundedCornerRoundedIcon from '@mui/icons-material/RoundedCornerRounded';
 import BlurLinearIcon from '@mui/icons-material/BlurLinear';
 import SummarizeRoundedIcon from '@mui/icons-material/SummarizeRounded';
-import TimelineRoundedIcon from '@mui/icons-material/TimelineRounded';
 import GavelRoundedIcon from '@mui/icons-material/GavelRounded';
 import CompareArrowsRoundedIcon from '@mui/icons-material/CompareArrowsRounded';
-import AccountTreeRoundedIcon from '@mui/icons-material/AccountTreeRounded';
-import RateReviewRoundedIcon from '@mui/icons-material/RateReviewRounded';
 import { SectionHeader } from '../../../../shared/components/responsive-card-table';
 import { menuPaperSx } from '../../../../shared/styles/card-surface';
 import MisclassifiedToggle from '../../../../shared/components/misclassified-toggle';
@@ -142,12 +138,12 @@ const ComparativeAnalysisControls = ()=> {
 
   const llmExecutionsOptions = [
     { label: 'summary' as const, name: 'Summary', icon: <SummarizeRoundedIcon fontSize="small" /> },
-    { label: 'timeline' as const, name: 'Timeline', icon: <TimelineRoundedIcon fontSize="small" /> },
+    // { label: 'timeline' as const, name: 'Timeline', icon: <TimelineRoundedIcon fontSize="small" /> },
     { label: 'verdicts' as const, name: 'Verdicts', icon: <GavelRoundedIcon fontSize="small" /> },
     { label: 'responses' as const, name: 'Responses', icon: <CompareArrowsRoundedIcon fontSize="small" /> },
-    { label: 'graph' as const, name: 'Graph', icon: <AccountTreeRoundedIcon fontSize="small" /> },
+    // { label: 'graph' as const, name: 'Graph', icon: <AccountTreeRoundedIcon fontSize="small" /> },
     // { label: 'stepprofile' as const, name: 'Step Profile', icon: <TableChartRoundedIcon fontSize="small" /> },
-    { label: 'annotations' as const, name: 'Annotations', icon: <RateReviewRoundedIcon fontSize="small" /> }
+    // { label: 'annotations' as const, name: 'Annotations', icon: <RateReviewRoundedIcon fontSize="small" /> }
   ];
 
   const handleMenuClick = (event: React.MouseEvent<HTMLElement>) => {
