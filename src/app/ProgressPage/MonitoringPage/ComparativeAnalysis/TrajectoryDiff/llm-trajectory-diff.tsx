@@ -23,7 +23,7 @@ import VerdictMatrix from './verdict-matrix';
 import ResponseDiff from './response-diff';
 import GraphComparison from './graph-comparison';
 // import StepProfile from './step-profile';
-import AnnotationsBrowser from './annotations-browser';
+import AnnotationsBrowser from '../../annotations-browser';
 import IndependentTraceSelect from './independent-trace-select';
 // import PerTaskAnalysis from './per-task-analysis';
 import CumulativeRaceChart from './cumulative-race-chart';

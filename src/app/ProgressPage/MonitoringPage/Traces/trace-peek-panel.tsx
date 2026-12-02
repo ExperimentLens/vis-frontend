@@ -1,13 +1,15 @@
-import { Box, Button, Chip, Divider, IconButton, Paper, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Chip, Divider, IconButton, Paper, Stack, Tooltip, Typography, alpha } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRounded';
 import LaunchRoundedIcon from '@mui/icons-material/LaunchRounded';
 import CompareArrowsRoundedIcon from '@mui/icons-material/CompareArrowsRounded';
+import FlagRoundedIcon from '@mui/icons-material/FlagRounded';
 import ObservationWaterfall from '../../../Tasks/Observability/trace-observation-waterfall';
 import { PassFailChip } from '../../../Tasks/Observability/trace-ui';
 import { formatMs, MONO } from '../../../../shared/models/observability/agentic-conventions';
 import type { TraceRow } from '../../../../shared/utils/trace-explorer';
+import { SCORE_SOURCE_COLOR, SCORE_SOURCE_LABEL, TONE_COLOR, dimensionLabel, scoreSource, scoreTone } from '../../../Tasks/Observability/score-dimensions';
 
 interface Props {
   row: TraceRow;
@@ -34,6 +36,7 @@ const Section = ({ label, children }: { label: string; children: React.ReactNode
 export default function TracePeekPanel({ row, position, total, onPrev, onNext, onClose, onOpenFull, compareOpen, onToggleCompare, compare }: Props) {
   // Failed checks first: they are why you opened this trace.
   const judges = [...row.judges].sort((a, b) => Number(a.passed) - Number(b.passed));
+  const scores = [...(row.trace.scores ?? [])].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
   return (
     <Paper variant="outlined" sx={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 1.5, overflow: 'hidden' }}>
@@ -87,6 +90,36 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
                   </Box>
                 </Stack>
               ))}
+            </Stack>
+          </Section>
+        )}
+
+        {scores.length > 0 && (
+          <Section label={`Annotations · ${scores.length}`}>
+            <Stack spacing={0.75}>
+              {scores.map(s => {
+                const tone = scoreTone(s);
+                const source = scoreSource(s.name);
+
+                return (
+                  <Stack key={s.id} direction="row" spacing={1} alignItems="flex-start">
+                    <Box sx={{ flexShrink: 0, pt: 0.25 }}>
+                      <Chip
+                        size="small"
+                        icon={tone === 'bad' ? <FlagRoundedIcon sx={{ fontSize: '12px !important' }} /> : undefined}
+                        label={SCORE_SOURCE_LABEL[source]}
+                        sx={{ height: 20, fontSize: '0.65rem', fontWeight: 700, bgcolor: alpha(SCORE_SOURCE_COLOR[source], 0.12), color: SCORE_SOURCE_COLOR[source] }}
+                      />
+                    </Box>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, color: TONE_COLOR[tone] }}>
+                        {dimensionLabel(s.name)}: {s.stringValue ?? s.value ?? '—'}
+                      </Typography>
+                      {s.comment && <Typography variant="caption" color="text.secondary">{s.comment}</Typography>}
+                    </Box>
+                  </Stack>
+                );
+              })}
             </Stack>
           </Section>
         )}

@@ -1,9 +1,12 @@
 import { useMemo } from 'react';
 import { Box, Chip, Stack, Tooltip, Typography, useTheme } from '@mui/material';
 import type { GridColDef } from '@mui/x-data-grid';
-import { StyledDataGrid } from '../LLMOverview/llm-monitoring-shared';
+import { AnnotationBadge, StyledDataGrid } from '../LLMOverview/llm-monitoring-shared';
 import { formatMs, MONO } from '../../../../shared/models/observability/agentic-conventions';
 import type { TraceRow, TraceStatus } from '../../../../shared/utils/trace-explorer';
+import { isHumanScoreName, scoreTone, worstTone } from '../../../Tasks/Observability/score-dimensions';
+
+const humanScoresOf = (row: TraceRow) => (row.trace.scores ?? []).filter(s => isHumanScoreName(s.name));
 
 interface Props {
   rows: TraceRow[];
@@ -42,6 +45,24 @@ export default function TraceList({ rows, selectedId, onSelect, compact }: Props
             </Box>
           </Tooltip>
         ),
+      },
+      {
+        field: 'annotations',
+        headerName: '',
+        width: 40,
+        sortable: true,
+        valueGetter: (_v, row) => humanScoresOf(row as TraceRow).length,
+        renderCell: p => {
+          const humanScores = humanScoresOf(p.row as TraceRow);
+
+          if (!humanScores.length) return null;
+
+          return (
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+              <AnnotationBadge count={humanScores.length} tone={worstTone(humanScores.map(scoreTone))} />
+            </Box>
+          );
+        },
       },
       { field: 'question', headerName: 'Question', flex: 1.2, minWidth: 200, renderCell: p => clip(String(p.value)) },
       { field: 'answer', headerName: 'Answer', flex: 1.2, minWidth: 200, wide: true, renderCell: p => clip(String(p.value)) },
