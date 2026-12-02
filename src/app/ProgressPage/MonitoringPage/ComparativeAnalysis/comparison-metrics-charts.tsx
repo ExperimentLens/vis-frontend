@@ -286,9 +286,14 @@ const ComparisonMetricsCharts: React.FC = () => {
             const memberIds = workflowsTable.grouppedWorkflows[row.id] ?? [];
 
             memberIds.forEach(memberWorkflowId => {
-              const memberRow = workflowsTable.filteredRows.find(r => r.id === memberWorkflowId);
+              // grouppedWorkflows holds each member's `workflowId` (see
+              // handleAggregation in workflow-table.tsx), so match on that.
+              const memberRow = workflowsTable.filteredRows.find(r => r.workflowId === memberWorkflowId);
               const value = parseMetricCell(memberRow?.[metricName]);
 
+              // Members that haven't logged this metric are left out of the
+              // distribution; `memberCount` keeps the group's full size so the
+              // tooltip can say "3 of 6".
               if (!Number.isFinite(value)) return;
 
               const enriched: BaseMetric = {
@@ -297,7 +302,7 @@ const ComparisonMetricsCharts: React.FC = () => {
                 value,
                 label: row.workflowId, // e.g. "3 workflows"
                 isGroup: true,
-              };
+                memberCount: memberIds.length,              };
 
               workflowsTable.groupBy.forEach(groupKey => {
                 enriched[groupKey] = row[groupKey];
@@ -510,6 +515,11 @@ const ComparisonMetricsCharts: React.FC = () => {
 
     let boxData: BaseMetric[] = [];
     let barData: BaseMetric[] = metricSeries;
+    // One pre-computed five-number summary per boxplot group. Vega-Lite's
+    // composite `boxplot` mark can't take a custom multi-field tooltip (it
+    // keeps only the last aggregated tooltip field), so the box is drawn from
+    // these rows with plain rule/bar/tick marks instead.
+    const boxSummaries: BaseMetric[] = [];
 
     if (isGrouped) {
       const byId = new Map<string, BaseMetric[]>();
@@ -527,6 +537,35 @@ const ComparisonMetricsCharts: React.FC = () => {
       byId.forEach(points => {
         if (points[0]?.isGroup && points.length >= MIN_BOX_MEMBERS) {
           boxData.push(...points);
+
+          // Linear-interpolated quantiles (R-7, same as d3/Vega's q1/q3).
+          const sorted = points.map(p => p.value).sort((a, b) => a - b);
+          const quantile = (q: number) => {
+            const pos = (sorted.length - 1) * q;
+            const lo = Math.floor(pos);
+            const hi = Math.ceil(pos);
+
+            return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+          };
+          const total = Number(points[0].memberCount ?? points.length);
+          const summary: BaseMetric = {
+            id: points[0].id,
+            name: points[0].name,
+            value: quantile(0.5),
+            label: points[0].label,
+            isGroup: true,
+            min: sorted[0],
+            q1: quantile(0.25),
+            median: quantile(0.5),
+            q3: quantile(0.75),
+            max: sorted[sorted.length - 1],
+            runs: total > points.length ? `${points.length} of ${total}` : String(points.length),
+          };
+
+          workflowsTable.groupBy.forEach(field => {
+            summary[field] = points[0][field];
+          });
+          boxSummaries.push(summary);
         } else if (points[0]?.isGroup) {
           const avg = points.reduce((sum, p) => sum + p.value, 0) / points.length;
 
@@ -676,6 +715,19 @@ const ComparisonMetricsCharts: React.FC = () => {
       },
     ] };
 
+    // Explicit "Median" title lets the tooltip routing below recognize a box
+    // summary.
+    const boxTooltip = [
+      { field: 'label', type: 'nominal', title: 'Group' },
+      ...workflowsTable.groupBy.map(field => ({ field, type: 'nominal', title: field })),
+      { field: 'max', type: 'quantitative', title: 'Max', format: '.4~f' },
+      { field: 'q3', type: 'quantitative', title: 'Q3', format: '.4~f' },
+      { field: 'median', type: 'quantitative', title: 'Median', format: '.4~f' },
+      { field: 'q1', type: 'quantitative', title: 'Q1', format: '.4~f' },
+      { field: 'min', type: 'quantitative', title: 'Min', format: '.4~f' },
+      { field: 'runs', type: 'nominal', title: 'Runs' },
+    ];
+
     // Vega-Lite spec. A grouped chart with at least one group large enough
     // for a boxplot layers it alongside a bar layer for the rest (small
     // groups, individually-expanded members) — both share x/y/color/opacity.
@@ -688,22 +740,38 @@ const ComparisonMetricsCharts: React.FC = () => {
         // the top level too so "Download Data as JSON" has something to read.
         data: { values: [...boxData, ...barData] },
         layer: [
+          // Box drawn from pre-computed summaries: whisker (min→max), box
+          // (Q1→Q3), dotted median line. Each part carries the same tooltip.
           {
-            data: { values: boxData },
-            mark: { type: 'boxplot', extent: 'min-max' },
+            data: { values: boxSummaries },
+            mark: { type: 'rule', color: theme.palette.text.primary },
             encoding: {
-              // Explicit titles (not the auto-generated "Min of value" etc.)
-              // so the tooltip routing below can recognize a box summary.
-              tooltip: [
-                { field: 'label', type: 'nominal', title: 'Group' },
-                ...workflowsTable.groupBy.map(field => ({ field, type: 'nominal', title: field })),
-                { aggregate: 'min', field: 'value', title: 'Min' },
-                { aggregate: 'q1', field: 'value', title: 'Q1' },
-                { aggregate: 'median', field: 'value', title: 'Median' },
-                { aggregate: 'q3', field: 'value', title: 'Q3' },
-                { aggregate: 'max', field: 'value', title: 'Max' },
-                { aggregate: 'count', title: 'Runs' },
-              ],
+              y: { ...sharedEncoding.y, field: 'min' },
+              y2: { field: 'max' },
+              color: { value: theme.palette.text.primary },
+              tooltip: boxTooltip,
+            },
+          },
+          {
+            data: { values: boxSummaries },
+            mark: { type: 'bar', width: { band: 0.75 } },
+            encoding: {
+              y: { ...sharedEncoding.y, field: 'q1' },
+              y2: { field: 'q3' },
+              tooltip: boxTooltip,
+            },
+          },
+          {
+            // Dotted median line spanning the box's width (box is 0.75 of
+            // the band, centered → 0.125 … 0.875).
+            data: { values: boxSummaries },
+            mark: { type: 'rule', strokeDash: [2, 2], strokeWidth: 1.5 },
+            encoding: {
+              x: { ...sharedEncoding.x, bandPosition: 0.125 },
+              x2: { field: xField, bandPosition: 0.875 },
+              y: { ...sharedEncoding.y, field: 'median' },
+              color: { value: '#000000' },
+              tooltip: boxTooltip,
             },
           },
           ...(barData.length > 0 ? [{
