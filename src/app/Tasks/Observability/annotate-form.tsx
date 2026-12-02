@@ -22,6 +22,8 @@ interface Props {
   targetLabel: string
   onSave: (payload: AnnotationSavePayload) => void
   saving: boolean
+  /** Show existing scores as chips beside the button. Off where the host already lists them. */
+  showScores?: boolean
 }
 
 const scoreDisplay = (score: Score): string => {
@@ -38,7 +40,7 @@ const scoreDisplay = (score: Score): string => {
   return `${label}: ${score.value ?? '—'}`;
 };
 
-const AnnotateForm = ({ scores, targetLabel, onSave, saving }: Props) => {
+const AnnotateForm = ({ scores, targetLabel, onSave, saving, showScores = true }: Props) => {
   const [open, setOpen] = useState(false);
   const [dimension, setDimension] = useState<ScoreDimension>(SCORE_DIMENSIONS[0]);
   const [numericValue, setNumericValue] = useState<number | null>(null);
@@ -75,7 +77,7 @@ const AnnotateForm = ({ scores, targetLabel, onSave, saving }: Props) => {
   return (
     <Box sx={{ mt: 1 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-        {scores.map(s => {
+        {showScores && scores.map(s => {
           const tone = scoreTone(s);
           const color = TONE_COLOR[tone];
 

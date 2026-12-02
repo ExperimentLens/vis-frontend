@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Box, Button, Chip, Divider, IconButton, Paper, Stack, Tooltip, Typography, alpha } from '@mui/material';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
@@ -10,6 +11,10 @@ import { PassFailChip } from '../../../Tasks/Observability/trace-ui';
 import { formatMs, MONO } from '../../../../shared/models/observability/agentic-conventions';
 import type { TraceRow } from '../../../../shared/utils/trace-explorer';
 import { SCORE_SOURCE_COLOR, SCORE_SOURCE_LABEL, TONE_COLOR, dimensionLabel, scoreSource, scoreTone } from '../../../Tasks/Observability/score-dimensions';
+import { useAppDispatch } from '../../../../store/store';
+import { createAnnotation } from '../../../../store/slices/observabilitySlice';
+import AnnotateForm from '../../../Tasks/Observability/annotate-form';
+import type { AnnotationSavePayload } from '../../../Tasks/Observability/annotate-form';
 
 interface Props {
   row: TraceRow;
@@ -37,6 +42,14 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
   // Failed checks first: they are why you opened this trace.
   const judges = [...row.judges].sort((a, b) => Number(a.passed) - Number(b.passed));
   const scores = [...(row.trace.scores ?? [])].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  const dispatch = useAppDispatch();
+  const [saving, setSaving] = useState(false);
+
+  const handleAnnotate = (payload: AnnotationSavePayload) => {
+    setSaving(true);
+    dispatch(createAnnotation({ workflowId: row.sessionId, request: { traceId: row.id, ...payload } }))
+      .finally(() => setSaving(false));
+  };
 
   return (
     <Paper variant="outlined" sx={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 1.5, overflow: 'hidden' }}>
@@ -106,7 +119,7 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
                     <Box sx={{ flexShrink: 0, pt: 0.25 }}>
                       <Chip
                         size="small"
-                        icon={tone === 'bad' ? <FlagRoundedIcon sx={{ fontSize: '12px !important' }} /> : undefined}
+                        icon={tone === 'bad' && source !== 'human' ? <FlagRoundedIcon sx={{ fontSize: '12px !important' }} /> : undefined}
                         label={SCORE_SOURCE_LABEL[source]}
                         sx={{ height: 20, fontSize: '0.65rem', fontWeight: 700, bgcolor: alpha(SCORE_SOURCE_COLOR[source], 0.12), color: SCORE_SOURCE_COLOR[source] }}
                       />
@@ -123,6 +136,10 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
             </Stack>
           </Section>
         )}
+
+        {/* <Section label="Human annotation"> */}
+          <AnnotateForm scores={[]} showScores={false} targetLabel="trace" onSave={handleAnnotate} saving={saving} />
+        {/* </Section> */}
 
         <Section label={`Steps · ${formatMs(row.latencyMs)}${row.tokens ? ` · ${row.tokens.toLocaleString()} tokens` : ''}`}>
           <ObservationWaterfall observations={row.trace.observations} />

@@ -3,7 +3,7 @@ import { Alert, Box, Chip, CircularProgress, Drawer, IconButton, InputAdornment,
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import AssessmentIcon from '@mui/icons-material/Assessment';
-import RateReviewRoundedIcon from '@mui/icons-material/RateReviewRounded';
+// import RateReviewRoundedIcon from '@mui/icons-material/RateReviewRounded';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import InfoMessage from '../../../../shared/components/InfoMessage';
 import SegmentedToggle from '../../../../shared/components/segmented-toggle';
@@ -19,7 +19,7 @@ import TraceFiltersButton from '../Traces/trace-filters-button';
 import TraceList from '../Traces/trace-list';
 import TracePeekPanel from '../Traces/trace-peek-panel';
 import AnnotationsBrowser from '../annotations-browser';
-import { isHumanScoreName } from '../../../Tasks/Observability/score-dimensions';
+// import { isHumanScoreName } from '../../../Tasks/Observability/score-dimensions';
 import { useLlmSessionTraces } from './use-llm-session-traces';
 import { caseParam } from '../../../../shared/utils/experiment-conventions';
 
@@ -57,7 +57,7 @@ export default function LlmTracesTableTab() {
   // the drawer is a review queue, so narrowing it to "what's on screen" would hide
   // exactly the traces a reviewer filtered away.
   const allScores = useMemo(() => allDetails.flatMap(t => t.scores ?? []), [allDetails]);
-  const humanAnnotationCount = useMemo(() => allScores.filter(s => isHumanScoreName(s.name)).length, [allScores]);
+  // const humanAnnotationCount = useMemo(() => allScores.filter(s => isHumanScoreName(s.name)).length, [allScores]);
   const traceSessionNames = useMemo(
     () => Object.fromEntries(allDetails.map(t => [t.id, runNameById[t.sessionId] ?? t.sessionId])),
     [allDetails, runNameById],
@@ -193,7 +193,7 @@ export default function LlmTracesTableTab() {
         slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment> } }}
       />
       <TraceFiltersButton filters={filters} onChange={setFilters} options={options} />
-      <Tooltip title="Browse every annotation on this experiment's traces">
+      {/* <Tooltip title="Browse every annotation on this experiment's traces">
         <Chip
           size="small"
           icon={<RateReviewRoundedIcon sx={{ fontSize: '14px !important' }} />}
@@ -203,7 +203,7 @@ export default function LlmTracesTableTab() {
           color={humanAnnotationCount ? 'primary' : 'default'}
           sx={{ fontSize: '0.7rem', fontWeight: 700 }}
         />
-      </Tooltip>
+      </Tooltip> */}
       <Tooltip title="Refresh traces">
         <span>
           <IconButton size="small" onClick={refresh} disabled={anyLoading}>

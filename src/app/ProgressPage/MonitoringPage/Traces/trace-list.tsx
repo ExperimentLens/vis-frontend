@@ -48,8 +48,10 @@ export default function TraceList({ rows, selectedId, onSelect, compact }: Props
       },
       {
         field: 'annotations',
-        headerName: '',
-        width: 40,
+        headerName: 'Annotations',
+        description: 'Human annotations on this trace',
+        width: 110,
+        headerAlign: 'center',
         sortable: true,
         valueGetter: (_v, row) => humanScoresOf(row as TraceRow).length,
         renderCell: p => {
@@ -132,7 +134,10 @@ export default function TraceList({ rows, selectedId, onSelect, compact }: Props
       disableColumnMenu
       onRowClick={p => onSelect(String(p.id))}
       rowSelectionModel={{ type: 'include', ids: new Set(selectedId ? [selectedId] : []) }}
-      initialState={{ pagination: { paginationModel: { pageSize: 50, page: 0 } } }}
+      initialState={{
+        pagination: { paginationModel: { pageSize: 50, page: 0 } },
+        sorting: { sortModel: [{ field: 'annotations', sort: 'desc' }] },
+      }}
       pageSizeOptions={[25, 50, 100]}
       sx={{ width: '100%', height: '100%', border: 'none', '& .MuiDataGrid-row': { cursor: 'pointer' } }}
     />
