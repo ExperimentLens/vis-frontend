@@ -20,6 +20,7 @@ import ResponsiveCardVegaLite from '../../../../../shared/components/responsive-
 import { EmptyNote } from '../../LLMOverview/chart-kit';
 import Loader from '../../../../../shared/components/loader';
 import VerdictMatrix from './verdict-matrix';
+import GroupVerdictMatrix from './group-verdict-matrix';
 import ResponseDiff from './response-diff';
 import GraphComparison from './graph-comparison';
 // import StepProfile from './step-profile';
@@ -314,10 +315,15 @@ export default function LlmTrajectoryDiff() {
     highlightParams: isGrouped ? groupBy : undefined,
   };
 
-  // Per-session views need individual sessions; groups only have averages.
+  // Per-session views need individual sessions; groups only have averages —
+  // except Verdicts, which pools every case across a group's member sessions
+  // instead of picking one aligned question (see GroupVerdictMatrix).
   const isPerSessionView = selectedExecutionsView !== 'summary' && selectedExecutionsView !== 'annotations';
+  const selectedGroupIds = Object.keys(groupMembers);
+  const showGroupVerdicts =
+    isGrouped && selectedExecutionsView === 'verdicts' && individualRunIds.length === 0 && selectedGroupIds.length > 0;
 
-  if (isGrouped && isPerSessionView && individualRunIds.length === 0) {
+  if (isGrouped && isPerSessionView && individualRunIds.length === 0 && !showGroupVerdicts) {
     return (
       <InfoMessage
         message="Groups show averaged values in the Summary view. Expand a group and select individual sessions to compare them here."
@@ -454,7 +460,7 @@ export default function LlmTrajectoryDiff() {
 
       {/* TIMELINE / VERDICTS / RESPONSES each pick their session independently
           per run — one dropdown covering every workflow, grouped by run. */}
-      {(selectedExecutionsView === 'timeline' || selectedExecutionsView === 'verdicts' || selectedExecutionsView === 'responses') && (
+      {individualRunIds.length > 0 && (selectedExecutionsView === 'timeline' || selectedExecutionsView === 'verdicts' || selectedExecutionsView === 'responses') && (
         <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
           <IndependentTraceSelect
             runIds={individualRunIds}
@@ -506,6 +512,16 @@ export default function LlmTrajectoryDiff() {
           {/* Cumulative race — running total time as tasks complete, in order */}
           <CumulativeRaceChart byRun={effectiveByRun} runIds={individualRunIds} runNameById={runNameById} colorById={colorById} baselineId={baseline} />
         </>
+      )}
+
+      {showGroupVerdicts && (
+        <GroupVerdictMatrix
+          groups={selectedGroupIds.map(id => ({
+            id,
+            label: groupLabelById[id] ?? id,
+            traces: detailsByRun[id] ?? [],
+          }))}
+        />
       )}
 
       {hasEffectiveByRun && selectedExecutionsView === 'verdicts' && (
