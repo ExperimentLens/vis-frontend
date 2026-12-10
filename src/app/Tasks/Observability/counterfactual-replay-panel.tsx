@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   Alert,
   Box,
@@ -19,12 +19,33 @@ import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import { api } from '../../api/api';
 import type { ReplayResult } from '../../../shared/models/observability/replay';
 import { asText } from '../../../shared/models/observability/agentic-conventions';
+import type { ReplayableCall, ReplayMessage } from '../../../shared/utils/replay';
 import { CodeBlock, MetaChip, SectionLabel } from './trace-ui';
 
+/** Render with `key={observationId}`: the edits belong to one observation. */
 type CounterfactualReplayPanelProps = {
   traceId: string;
   observationId: string;
-  prompt: unknown;
+  call: ReplayableCall;
+};
+
+const fieldSx = (theme: Theme) => ({
+  '& .MuiOutlinedInput-root': {
+    borderRadius: 1.5,
+    bgcolor: theme.palette.background.paper,
+    fontSize: '0.72rem',
+  },
+  '& textarea': {
+    fontFamily: 'inherit',
+    fontSize: '0.72rem',
+    lineHeight: 1.55,
+  },
+});
+
+const ROLE_COLOR: Record<string, 'secondary' | 'primary' | 'success'> = {
+  system: 'secondary',
+  user: 'primary',
+  assistant: 'success',
 };
 
 const diffColor = (theme: Theme, ratio: number) => {
@@ -42,33 +63,34 @@ const diffLabel = (ratio: number) => {
 const CounterfactualReplayPanel = ({
   traceId,
   observationId,
-  prompt,
+  call,
 }: CounterfactualReplayPanelProps) => {
   const theme = useTheme();
-  const originalPrompt = asText(prompt);
+  const originalPrompt = call.kind === 'prompt' ? call.prompt : '';
+  const originalMessages = call.kind === 'messages' ? call.messages : [];
   const [open, setOpen] = useState(false);
   const [editedPrompt, setEditedPrompt] = useState(originalPrompt);
+  const [editedMessages, setEditedMessages] = useState<ReplayMessage[]>(originalMessages);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ReplayResult | null>(null);
 
-  useEffect(() => {
-    setOpen(false);
-    setEditedPrompt(originalPrompt);
-    setLoading(false);
+  const isMessages = call.kind === 'messages';
+  const changedCount = isMessages
+    ? editedMessages.filter((m, i) => m.content !== originalMessages[i]?.content).length
+    : Number(editedPrompt !== originalPrompt);
+  const isEmpty = isMessages ? editedMessages.every(m => !m.content.trim()) : !editedPrompt.trim();
+
+  const editMessage = (index: number, content: string) => {
+    setEditedMessages(prev => prev.map((m, i) => (i === index ? { ...m, content } : m)));
     setError(null);
-    setResult(null);
-  }, [traceId, observationId, originalPrompt]);
-
-  const hasChangedPrompt = editedPrompt !== originalPrompt;
-
-  const handleToggle = () => {
-    setOpen(o => !o);
-    if (!open && !editedPrompt) setEditedPrompt(originalPrompt);
   };
+
+  const handleToggle = () => setOpen(o => !o);
 
   const handleReset = () => {
     setEditedPrompt(originalPrompt);
+    setEditedMessages(originalMessages);
     setResult(null);
     setError(null);
   };
@@ -79,7 +101,7 @@ const CounterfactualReplayPanel = ({
     try {
       const response = await api.post<ReplayResult>(
         `/observability/traces/${traceId}/counterfactual`,
-        { observationId, overrides: { prompt: editedPrompt } },
+        { observationId, overrides: isMessages ? { messages: editedMessages } : { prompt: editedPrompt } },
       );
       setResult(response.data);
     } catch (err) {
@@ -197,7 +219,7 @@ const CounterfactualReplayPanel = ({
               sx={{ mb: 1 }}
             >
               <Box sx={{ minWidth: 0 }}>
-                <SectionLabel>Edit prompt and replay</SectionLabel>
+                <SectionLabel>{isMessages ? `Edit the ${originalMessages.length} messages and replay` : 'Edit prompt and replay'}</SectionLabel>
                 <Typography
                   variant="caption"
                   sx={{
@@ -207,7 +229,9 @@ const CounterfactualReplayPanel = ({
                     fontSize: '0.7rem',
                   }}
                 >
-                  Change the prompt, run the same observation again, and compare the output.
+                  {isMessages ? 'Change any message' : 'Change the prompt'}, run the call again on the same model with its
+                  recorded settings, and compare the output.
+                  {changedCount > 0 && ` ${changedCount} edited.`}
                 </Typography>
               </Box>
 
@@ -218,7 +242,7 @@ const CounterfactualReplayPanel = ({
                 <Button
                   size="small"
                   variant="outlined"
-                  disabled={loading || !hasChangedPrompt}
+                  disabled={loading || changedCount === 0}
                   onClick={handleReset}
                   startIcon={<RestartAltRoundedIcon sx={{ fontSize: 15 }} />}
                   sx={{
@@ -233,7 +257,7 @@ const CounterfactualReplayPanel = ({
                 <Button
                   size="small"
                   variant="contained"
-                  disabled={loading || !editedPrompt.trim()}
+                  disabled={loading || isEmpty}
                   onClick={handleReplay}
                   startIcon={
                     loading ? (
@@ -254,31 +278,60 @@ const CounterfactualReplayPanel = ({
               </Stack>
             </Stack>
 
-            <TextField
-              multiline
-              fullWidth
-              minRows={4}
-              maxRows={12}
-              value={editedPrompt}
-              onChange={e => {
-                setEditedPrompt(e.target.value);
-                setError(null);
-              }}
-              placeholder="Edit the prompt used for this observation…"
-              sx={{
-                mb: 1,
-                '& .MuiOutlinedInput-root': {
-                  borderRadius: 1.5,
-                  bgcolor: theme.palette.background.paper,
-                  fontSize: '0.72rem',
-                },
-                '& textarea': {
-                  fontFamily: 'inherit',
-                  fontSize: '0.72rem',
-                  lineHeight: 1.55,
-                },
-              }}
-            />
+            {isMessages ? (
+              <Stack spacing={0.75} sx={{ mb: 1 }}>
+                {editedMessages.map((m, i) => {
+                  const edited = m.content !== originalMessages[i]?.content;
+
+                  return (
+                    <Box key={i}>
+                      <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mb: 0.25 }}>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            fontWeight: 800,
+                            fontSize: '0.62rem',
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.04em',
+                            color: theme.palette[ROLE_COLOR[m.role] ?? 'primary'].main,
+                          }}
+                        >
+                          {m.role}
+                        </Typography>
+                        {edited && (
+                          <Typography variant="caption" sx={{ fontSize: '0.62rem', color: 'warning.main', fontWeight: 700 }}>
+                            edited
+                          </Typography>
+                        )}
+                      </Stack>
+                      <TextField
+                        multiline
+                        fullWidth
+                        minRows={m.role === 'system' ? 2 : 1}
+                        maxRows={10}
+                        value={m.content}
+                        onChange={e => editMessage(i, e.target.value)}
+                        sx={fieldSx(theme)}
+                      />
+                    </Box>
+                  );
+                })}
+              </Stack>
+            ) : (
+              <TextField
+                multiline
+                fullWidth
+                minRows={4}
+                maxRows={12}
+                value={editedPrompt}
+                onChange={e => {
+                  setEditedPrompt(e.target.value);
+                  setError(null);
+                }}
+                placeholder="Edit the prompt used for this observation…"
+                sx={{ mb: 1, ...fieldSx(theme) }}
+              />
+            )}
 
             {error && (
               <Alert
@@ -291,6 +344,25 @@ const CounterfactualReplayPanel = ({
                 }}
               >
                 {error}
+              </Alert>
+            )}
+
+            {result && !error && (
+              <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flexWrap: 'wrap', rowGap: 0.5, mt: 0.5 }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.68rem' }}>Sent with</Typography>
+                {Object.entries(result.parameters ?? {}).length === 0 ? (
+                  <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.68rem' }}>
+                    the provider&apos;s default settings (the trace recorded none)
+                  </Typography>
+                ) : (
+                  Object.entries(result.parameters ?? {}).map(([k, v]) => <MetaChip key={k} label={k} value={String(v)} />)
+                )}
+              </Stack>
+            )}
+
+            {result && !error && (result.warnings?.length ?? 0) > 0 && (
+              <Alert severity="warning" sx={{ mt: 1, py: 0, fontSize: '0.72rem', borderRadius: 1.5 }}>
+                {result.warnings!.map(w => <Box key={w}>{w}</Box>)}
               </Alert>
             )}
 

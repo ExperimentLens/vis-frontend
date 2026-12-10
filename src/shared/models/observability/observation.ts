@@ -13,4 +13,6 @@ export interface Observation {
     parentObservationId: string;
     version: number;
     metadata?: unknown;
+    /** The call's settings as the instrumentation recorded them (temperature, max_tokens…); values may be strings. */
+    modelParameters?: Record<string, unknown> | null;
 }

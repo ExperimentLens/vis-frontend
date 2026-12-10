@@ -15,6 +15,7 @@ import CounterfactualReplayPanel from './counterfactual-replay-panel';
 import AnnotateForm from './annotate-form';
 import type { AnnotationSavePayload } from './annotate-form';
 import JsonTree from './json-tree';
+import { replayableCall } from '../../../shared/utils/replay';
 
 const renderValue = (value: unknown, maxHeight = 180) =>
   value && typeof value === 'object'
@@ -52,6 +53,7 @@ const SpanDetail = ({ obs, scores = [], onAnnotate, savingAnnotation = false }: 
   const color = isFailedJudge(obs) ? theme.palette.error.main : colorForType(obs.type);
   const promptText = asText(input?.prompt);
   const inputWithoutPrompt = omitPrompt(obs.input);
+  const call = model ? replayableCall(obs) : null;
 
   return (
     // The pane title already names the span, so this is just its type and vitals,
@@ -115,8 +117,8 @@ const SpanDetail = ({ obs, scores = [], onAnnotate, savingAnnotation = false }: 
         <AnnotateForm scores={scores} targetLabel="step" onSave={onAnnotate} saving={savingAnnotation} />
       )}
 
-      {model && input?.prompt && (
-        <CounterfactualReplayPanel traceId={obs.traceId} observationId={obs.id} prompt={input.prompt} />
+      {call && (
+        <CounterfactualReplayPanel key={obs.id} traceId={obs.traceId} observationId={obs.id} call={call} />
       )}
     </Stack>
   );

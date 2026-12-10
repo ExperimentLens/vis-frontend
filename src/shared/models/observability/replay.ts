@@ -13,5 +13,9 @@ export interface ReplayResult {
     diffRatio: number;
     /** `<provider>/<model>` the replay ran on. */
     replayModel?: string;
+    /** The sampling settings the replay was sent with, under the original call's names. */
+    parameters?: Record<string, number>;
+    /** What couldn't be resent as the original call made it (tool definitions, images…). */
+    warnings?: string[];
     createdAt: string;
 }
