@@ -1,7 +1,8 @@
 import { formatMs } from '../models/observability/agentic-conventions';
-import { compareToBaseline, evalLabel, evalMetrics, evalName, evalPassMark, isEvalMetric, isSafetyEval } from './eval-quality';
+import { compareToBaseline, evalLabel, evalMetrics, evalName, evalPassMark, groundTruthMetrics, isEvalMetric, isSafetyEval, isScoreMetric } from './eval-quality';
 import { comparableMetrics, inferDirection, NOT_SET, paretoFrontier, summarize } from './run-statistics';
 import type { RunRecord } from './run-statistics';
+import type { MetricChange } from './eval-quality';
 import type { TraceFilters } from './trace-explorer';
 import { appSettings } from './app-settings';
 import { caseParam, costMetrics, groupParam } from './experiment-conventions';
@@ -17,28 +18,79 @@ export const QUALITY_SCORE = 'quality score';
 /** Quality-style metrics to fall back on when no eval scores were logged, best first. */
 const QUALITY_HINTS = /(pass|success|correct|accuracy|f1|score)/i;
 
-/** The metric the quality score is built from, for the tile's caption. */
-export function qualitySource(records: RunRecord[]): { metrics: string[]; label: string } {
-  const quality = evalMetrics(records).filter(m => !isSafetyEval(m));
+/** Synthetic per-run metric: the mean of the run's quality eval scores, i.e. what the LLM judges said. */
+export const JUDGE_SCORE = 'judge score';
 
-  if (quality.length) return { metrics: quality, label: `mean of ${quality.length} quality eval${quality.length === 1 ? '' : 's'}` };
+/**
+ * Where the quality score comes from: `ground_truth` (checked against expected answers),
+ * `judge` (LLM judges' eval scores) or `metric` (a quality-looking metric, as a last resort).
+ */
+export type QualityBasis = 'ground_truth' | 'judge' | 'metric';
+
+export interface QualitySource {
+  metrics: string[];
+  label: string;
+  basis: QualityBasis | null;
+}
+
+const prettyMetric = (metric: string) => evalLabel(metric).toLowerCase();
+
+/** The judges' quality evals (not safety ones): what JUDGE_SCORE averages. */
+export const judgeQualityMetrics = (records: RunRecord[]) => evalMetrics(records).filter(m => !isSafetyEval(m));
+
+/**
+ * The metrics the quality score is built from, for the tile's caption. Ground truth wins over
+ * judges: a judge can be lenient or wrong, an expected answer is what "correct" means.
+ */
+export function qualitySource(records: RunRecord[]): QualitySource {
+  const truth = groundTruthMetrics(records);
+
+  if (truth.length) {
+    return {
+      metrics: truth,
+      label: truth.length === 1 ? `${prettyMetric(truth[0])}, vs expected answers` : `mean of ${truth.length} checks vs expected answers`,
+      basis: 'ground_truth',
+    };
+  }
+
+  const quality = judgeQualityMetrics(records);
+
+  if (quality.length) return { metrics: quality, label: `mean of ${quality.length} quality eval${quality.length === 1 ? '' : 's'}`, basis: 'judge' };
 
   const candidates = comparableMetrics(records).filter(m => inferDirection(m) === 'maximize' && !isEvalMetric(m));
   const fallback = candidates.find(m => QUALITY_HINTS.test(m)) ?? candidates[0];
 
-  return fallback ? { metrics: [fallback], label: fallback } : { metrics: [], label: '' };
+  return fallback ? { metrics: [fallback], label: fallback, basis: 'metric' } : { metrics: [], label: '', basis: null };
 }
 
-/** Copies of the records with QUALITY_SCORE added wherever the source metrics were logged. */
+const meanOf = (r: RunRecord, metrics: string[]) => {
+  const values = metrics.map(m => r.metrics[m]).filter((v): v is number => v !== undefined);
+
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : undefined;
+};
+
+/**
+ * Copies of the records with QUALITY_SCORE added wherever its source metrics were logged, and
+ * JUDGE_SCORE wherever quality evals were (so the judges can be set against the ground truth).
+ */
 export function withQualityScore(records: RunRecord[]): RunRecord[] {
   const { metrics } = qualitySource(records);
+  const judged = judgeQualityMetrics(records);
 
   return records.map(r => {
-    const values = metrics.map(m => r.metrics[m]).filter((v): v is number => v !== undefined);
+    const quality = meanOf(r, metrics);
+    const judge = meanOf(r, judged);
 
-    if (!values.length) return r;
+    if (quality === undefined && judge === undefined) return r;
 
-    return { ...r, metrics: { ...r.metrics, [QUALITY_SCORE]: values.reduce((a, b) => a + b, 0) / values.length } };
+    return {
+      ...r,
+      metrics: {
+        ...r.metrics,
+        ...(quality !== undefined && { [QUALITY_SCORE]: quality }),
+        ...(judge !== undefined && { [JUDGE_SCORE]: judge }),
+      },
+    };
   });
 }
 
@@ -134,6 +186,27 @@ export interface AttentionItem {
   traces?: Partial<TraceFilters>;
 }
 
+/** How many configurations the "cost more, no better" item names before "+N more". */
+const MAX_COSTLIER_LISTED = 4;
+
+/** How a metric is named in an attention item: "latency", "label correct", "total_tokens". */
+const changeName = (metric: string) =>
+  metric === 'latency_ms' ? 'latency' : isScoreMetric(metric) ? evalLabel(metric).toLowerCase() : metric;
+
+/** candidate / baseline − 1 for a worse cost; a zero baseline counts as an unbounded increase. */
+const relativeIncrease = (c: MetricChange) => {
+  const base = c.baseline?.mean ?? 0;
+  const delta = Math.abs(c.delta ?? 0);
+
+  return base === 0 ? (delta > 0 ? Infinity : 0) : delta / Math.abs(base);
+};
+
+const formatIncrease = (c: MetricChange) => {
+  const rel = relativeIncrease(c);
+
+  return Number.isFinite(rel) ? `+${Math.round(rel * 100)}%` : `${formatValue(c.metric, c.candidate!.mean)} (was 0)`;
+};
+
 /** The Traces tab names a check like the trace does: eval_pii_leakage → "pii leakage". */
 const checkName = (metric: string) => evalName(metric).replace(/_/g, ' ');
 
@@ -179,37 +252,72 @@ export function attentionItems(
     }
   });
 
-  // Regressions against the baseline: one item per group, eval metrics listed before cost ones.
+  // Against the baseline. A quality regression is always worth a look, with its cost changes
+  // beside it. A cost increase is not, when it bought a better quality score: that is a
+  // trade-off (the variant map shows it). Configurations that cost clearly more for no better
+  // quality are listed together, so a sweep of pricier settings doesn't fill the list.
   const groups = [...new Set(records.map(r => groupOf(r.params)))];
+  const hasQualityScore = records.some(r => r.metrics[QUALITY_SCORE] !== undefined);
+  const describe = (c: MetricChange) =>
+    `${changeName(c.metric)} ${formatValue(c.metric, c.baseline!.mean)} → ${formatValue(c.metric, c.candidate!.mean)}`;
+  const costlier: Array<{ group: string; increases: MetricChange[] }> = [];
 
   if (groups.includes(baseline)) {
     groups.filter(g => g !== baseline).sort().forEach(group => {
-      const regressed = compareToBaseline(records, param, baseline, group, metrics)
-        .filter(c => c.verdict === 'regressed' && c.baseline && c.candidate)
-        .sort((a, b) => Number(!isEvalMetric(a.metric)) - Number(!isEvalMetric(b.metric)));
+      const changes = compareToBaseline(records, param, baseline, group, metrics);
+      const regressed = changes.filter(c => c.verdict === 'regressed' && c.baseline && c.candidate);
+      const qualityDrops = regressed.filter(c => isScoreMetric(c.metric));
+      const costUps = regressed
+        .filter(c => !isScoreMetric(c.metric) && relativeIncrease(c) >= appSettings.attentionCostIncrease)
+        .sort((a, b) => relativeIncrease(b) - relativeIncrease(a));
 
-      if (!regressed.length) return;
-      const names = regressed.map(c => (isEvalMetric(c.metric) ? evalLabel(c.metric).toLowerCase() : c.metric));
+      if (qualityDrops.length) {
+        const names = qualityDrops.map(c => changeName(c.metric));
 
-      const firstEval = regressed.find(c => isEvalMetric(c.metric));
+        items.push({
+          severity: qualityDrops.some(c => isSafetyEval(c.metric)) ? 'high' : 'medium',
+          traces: { ...variantFilter(group), status: 'failing', check: checkName(qualityDrops[0].metric) },
+          title: `${group}: ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''} regressed`,
+          detail: [...qualityDrops.map(describe), ...costUps.map(c => `${changeName(c.metric)} ${formatIncrease(c)}`)].join(' · '),
+        });
 
-      items.push({
-        severity: regressed.some(c => isSafetyEval(c.metric)) ? 'high' : 'medium',
-        traces: firstEval
-          ? { ...variantFilter(group), status: 'failing', check: checkName(firstEval.metric) }
-          : variantFilter(group),
-        title: `${group}: ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''} regressed`,
-        detail: regressed
-          .map(c => `${c.metric === 'latency_ms' ? 'latency' : isEvalMetric(c.metric) ? evalLabel(c.metric).toLowerCase() : c.metric} `
-            + `${formatValue(c.metric, c.baseline!.mean)} → ${formatValue(c.metric, c.candidate!.mean)}`)
-          .join(' · '),
-      });
+        return;
+      }
+      if (!costUps.length) return;
+
+      // Paying more is fine when quality went up with it.
+      const boughtQuality = hasQualityScore
+        ? compareToBaseline(records, param, baseline, group, [QUALITY_SCORE])[0].verdict === 'improved'
+        : changes.some(c => isScoreMetric(c.metric) && c.verdict === 'improved');
+
+      if (!boughtQuality) costlier.push({ group, increases: costUps });
     });
   }
 
-  // Cases that fail a check in most runs: a dataset problem, not a config one.
-  const evals = metrics.filter(isEvalMetric);
+  if (costlier.length) {
+    costlier.sort((a, b) => relativeIncrease(b.increases[0]) - relativeIncrease(a.increases[0]));
+    const shown = costlier.slice(0, MAX_COSTLIER_LISTED);
+    const one = costlier.length === 1;
+
+    items.push({
+      severity: 'medium',
+      traces: param === groupParam() ? { variants: costlier.map(c => c.group) } : {},
+      title: one
+        ? `${costlier[0].group}: costs more than ${baseline}, no better quality`
+        : `${costlier.length} configurations cost more than ${baseline}, no better quality`,
+      detail: shown
+        .map(({ group, increases }) => `${one ? '' : `${group}: `}${increases.map(c => `${changeName(c.metric)} ${formatIncrease(c)}`).join(', ')}`)
+        .join(' · ')
+        + (costlier.length > shown.length ? ` · +${costlier.length - shown.length} more` : ''),
+    });
+  }
+
+  // Cases that fail a check in most configurations: whatever is tuned, these stay wrong, which
+  // points at the case (a hard or mislabelled item) or a blind spot shared by every setting.
+  // A case fails in a configuration when its mean there is below the pass mark.
+  const evals = metrics.filter(isScoreMetric);
   const byCase = new Map<string, RunRecord[]>();
+  const caseItems: Array<AttentionItem & { share: number }> = [];
 
   records.forEach(r => {
     const caseId = r.params[caseParam()];
@@ -219,21 +327,36 @@ export function attentionItems(
   byCase.forEach((runs, caseId) => {
     evals.forEach(metric => {
       const scored = runs.filter(r => r.metrics[metric] !== undefined);
-      const failing = scored.filter(r => r.metrics[metric] < evalPassMark(metric));
+      const failingRuns = scored.filter(r => r.metrics[metric] < evalPassMark(metric)).length;
+      const perConfig = new Map<string, number[]>();
 
-      // Only when it fails under every configuration; otherwise a regression above covers it.
-      const everyGroup = new Set(scored.map(r => groupOf(r.params))).size === new Set(failing.map(r => groupOf(r.params))).size;
+      scored.forEach(r => perConfig.set(groupOf(r.params), [...(perConfig.get(groupOf(r.params)) ?? []), r.metrics[metric]]));
+      const configs = perConfig.size;
+      const failingConfigs = [...perConfig.values()]
+        .filter(values => values.reduce((a, b) => a + b, 0) / values.length < evalPassMark(metric)).length;
+      const share = configs ? failingConfigs / configs : 0;
 
-      if (scored.length >= 2 && failing.length / scored.length >= appSettings.attentionFailShare && everyGroup) {
-        items.push({
+      if (
+        scored.length >= 2
+        && failingRuns / scored.length >= appSettings.attentionFailShare
+        && share > appSettings.attentionConfigShare
+      ) {
+        const where = configs === 1
+          ? ''
+          : failingConfigs === configs ? `in all ${configs} configurations, ` : `in ${failingConfigs} of ${configs} configurations, `;
+
+        caseItems.push({
+          share,
           severity: isSafetyEval(metric) ? 'high' : 'medium',
           title: `Case "${caseId}" fails ${evalLabel(metric).toLowerCase()}`,
           traces: { cases: [caseId], check: checkName(metric) },
-          detail: `in ${failing.length} of ${scored.length} runs, in every ${param || 'configuration'}`,
+          detail: `${where}${failingRuns} of ${scored.length} runs`,
         });
       }
     });
   });
+  // Worst first: the cases that fail almost everywhere.
+  caseItems.sort((a, b) => b.share - a.share).forEach(({ share: _share, ...item }) => items.push(item));
 
   return items.sort((a, b) => Number(a.severity === 'medium') - Number(b.severity === 'medium'));
 }

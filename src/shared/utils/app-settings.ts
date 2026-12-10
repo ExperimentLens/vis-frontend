@@ -10,6 +10,10 @@ export interface AppSettings {
   significanceLevel: number;
   /** Share of groups/runs a case must fail in to show under "Needs attention". */
   attentionFailShare: number;
+  /** A case shows under "Needs attention" when it fails in more than this share of configurations. */
+  attentionConfigShare: number;
+  /** Relative cost increase (0.1 = +10%) below which "Needs attention" ignores a cost change. */
+  attentionCostIncrease: number;
   /** Pass rates at or above this are green. */
   goodCutoff: number;
   /** Pass rates at or above this (and below goodCutoff) are amber; below is red. */
@@ -20,6 +24,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   judgeModel: '',
   significanceLevel: 0.05,
   attentionFailShare: 0.5,
+  attentionConfigShare: 0.5,
+  attentionCostIncrease: 0.1,
   goodCutoff: 0.75,
   warnCutoff: 0.5,
 };

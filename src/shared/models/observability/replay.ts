@@ -11,5 +11,7 @@ export interface ReplayResult {
     originalOutput: unknown;
     newOutput: unknown;
     diffRatio: number;
+    /** `<provider>/<model>` the replay ran on. */
+    replayModel?: string;
     createdAt: string;
 }

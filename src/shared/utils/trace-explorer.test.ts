@@ -138,6 +138,17 @@ describe('dataset runs (one run per configuration, one trace per case)', () => {
     });
   });
 
+  it('takes a case metric scored as BOOLEAN when the run logged it, but not judge verdicts', () => {
+    const runs = [{ ...datasetRuns[0], metrics: [{ name: 'label_correct' }, { name: 'eval_faithfulness' }] }];
+    const scored = caseTrace('g0', 'base', 'q0', [
+      metric('g0', 'label_correct', 0, 'BOOLEAN'),
+      metric('g0', 'eval_faithfulness', 0.9),
+      metric('g0', 'judge_faithfulness', 1, 'BOOLEAN'),
+    ]);
+
+    expect(caseRecords([scored], runs)[0].metrics).toEqual({ label_correct: 0, eval_faithfulness: 0.9 });
+  });
+
   it('reads the case of a trace from its metadata', () => {
     expect(toTraceRows(details.slice(0, 1), datasetRuns)[0].caseId).toBe('q0');
   });

@@ -3,6 +3,7 @@ import { useTheme } from '@mui/material';
 import ResponsiveCardVegaLite from '../../../../shared/components/responsive-card-vegalite';
 import SegmentedToggle from '../../../../shared/components/segmented-toggle';
 import { evalLabel, evalPassMark, isSafetyEval, scoreTone } from '../../../../shared/utils/eval-quality';
+import { isGroundTruthMetric } from '../../../../shared/utils/experiment-conventions';
 import type { GroupScores, ScoreTone } from '../../../../shared/utils/eval-quality';
 import { useVegaThemeConfig, useVegaTooltip } from '../LLMOverview/chart-kit';
 
@@ -51,7 +52,7 @@ export default function EvalHeatmapCard({ rows: allRows, metrics, param, onCellC
             group: row.group,
             metricKey: m,
             metric: evalLabel(m),
-            kind: isSafetyEval(m) ? 'Safety check' : 'Quality metric',
+            kind: isSafetyEval(m) ? 'Safety check' : isGroundTruthMetric(m) ? 'Ground truth (vs expected answer)' : 'Judge eval',
             mean: s.mean,
             tone: TONE_LABEL[scoreTone(m, s.mean)],
             passMark: evalPassMark(m),

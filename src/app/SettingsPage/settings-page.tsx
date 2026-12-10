@@ -161,7 +161,7 @@ const ConnectionsTable = ({ rows, results, onTest }: {
 // Statistics
 // ---------------------------------------------------------------------------
 
-type StatKey = 'significanceLevel' | 'attentionFailShare' | 'goodCutoff' | 'warnCutoff';
+type StatKey = 'significanceLevel' | 'attentionFailShare' | 'attentionConfigShare' | 'attentionCostIncrease' | 'goodCutoff' | 'warnCutoff';
 
 interface StatSpec {
   id: StatKey;
@@ -174,6 +174,8 @@ interface StatSpec {
 const STAT_SPECS: StatSpec[] = [
   { id: 'significanceLevel', label: 'Significance level (p)', meaning: 'Below this, a difference counts as real. 0.05 = 95% confidence.', min: 0.001, max: 0.2 },
   { id: 'attentionFailShare', label: 'Needs attention: fail share', meaning: 'A case fails in at least this share of runs.', min: 0, max: 1 },
+  { id: 'attentionConfigShare', label: 'Needs attention: config share', meaning: 'A case fails in more than this share of configurations (0.5 = most of them).', min: 0, max: 1 },
+  { id: 'attentionCostIncrease', label: 'Needs attention: cost increase', meaning: 'A configuration costs at least this much more than the baseline (0.1 = +10%) for no better quality.', min: 0, max: 10 },
   { id: 'goodCutoff', label: 'Green from', meaning: 'Pass rate at or above this is green.', min: 0, max: 1 },
   { id: 'warnCutoff', label: 'Amber from', meaning: 'Pass rate at or above this is amber; below is red.', min: 0, max: 1 },
 ];

@@ -160,6 +160,8 @@ interface IMonitoringPageSlice {
       selectedTab: number
       selectedComparisonTab: number
       qualityGroupByParam: string
+      /** Evaluator setup (e.g. judge model) the quality views are scoped to; '' = default. */
+      evaluatorScope: string
       isMosaic: boolean
       showMisclassifiedOnly: boolean
       sortRocByAuc: boolean
@@ -295,6 +297,7 @@ const initialState: IMonitoringPageSlice = {
   selectedTab: 0,
   selectedComparisonTab: 0,
   qualityGroupByParam: '',
+  evaluatorScope: '',
   isMosaic: true,
   showMisclassifiedOnly: false,
   sortRocByAuc: false,
@@ -422,6 +425,9 @@ export const monitoringPageSlice = createSlice({
     },
     setQualityGroupByParam: (state, action) => {
       state.qualityGroupByParam = action.payload;
+    },
+    setEvaluatorScope: (state, action) => {
+      state.evaluatorScope = action.payload;
     },
     setIsMosaic: (state, action) => {
       state.isMosaic = action.payload;
@@ -1016,7 +1022,7 @@ export const fetchComparativeUmap = createAsyncThunk(
   },
 );
 
-export const { setParallel, setWorkflowsTable, setScheduledTable, setVisibleTable, setSelectedTab, setSelectedComparisonTab, setQualityGroupByParam, toggleWorkflowSelection, bulkToggleWorkflowSelection, setGroupBy,
+export const { setParallel, setWorkflowsTable, setScheduledTable, setVisibleTable, setSelectedTab, setSelectedComparisonTab, setQualityGroupByParam, setEvaluatorScope, toggleWorkflowSelection, bulkToggleWorkflowSelection, setGroupBy,
   setHoveredWorkflow, updateWorkflowRatingLocally, setSelectedModelComparisonChart, setSelectedExecutionsView, setCommonDataAssets, setDataAssetsControlPanel, setIsMosaic, setShowMisclassifiedOnly, setComparativeModelInstanceControlPanel,
   setExpandedGroup, setExpandedWorkflowTrace, setSelectedDataset, setDataComparisonViewMode, setDataComparisonSelectedColumns, setComparativeVisibleMetrics, setSelectedSpaces, setSortRocByAuc, setSortConfusionByF1, setTraceFilters, resetMonitoringPage
 } = monitoringPageSlice.actions;

@@ -9,7 +9,7 @@ import {
   welchTTest,
 } from './run-statistics';
 import type { Direction, RunRecord, Summary } from './run-statistics';
-import { caseParam, groupParam, metricDefinition } from './experiment-conventions';
+import { caseParam, groupParam, isGroundTruthMetric, metricDefinition } from './experiment-conventions';
 
 /**
  * Evaluation views for runs logged with the experimentlens SDK's `ctx.evaluate()`:
@@ -66,6 +66,29 @@ export function evalMetrics(records: RunRecord[]): string[] {
 
   return [...names].sort((a, b) => Number(isSafetyEval(a)) - Number(isSafetyEval(b)) || a.localeCompare(b));
 }
+
+/**
+ * Metrics scored against expected answers (label_correct, exact_match…), present in the
+ * records and on a 0..1 scale, alphabetical. These outrank judge scores as the quality signal.
+ */
+export function groundTruthMetrics(records: RunRecord[]): string[] {
+  const values = new Map<string, number[]>();
+
+  records.forEach(r => Object.entries(r.metrics).forEach(([m, v]) => {
+    if (isGroundTruthMetric(m)) values.set(m, [...(values.get(m) ?? []), v]);
+  }));
+
+  return [...values.entries()]
+    .filter(([, vs]) => vs.every(v => v >= 0 && v <= 1))
+    .map(([m]) => m)
+    .sort();
+}
+
+/** A per-case check the UI shows like an eval: a judge's eval_* score or a ground-truth metric. */
+export const isScoreMetric = (metric: string) => isEvalMetric(metric) || isGroundTruthMetric(metric);
+
+/** Ground-truth metrics first, then the eval scores: the columns of the score heatmap. */
+export const scoreMetrics = (records: RunRecord[]) => [...groundTruthMetrics(records), ...evalMetrics(records)];
 
 /** Params that split the runs into configurations, the SDK's group param (`variant`) first. */
 export function groupingParams(records: RunRecord[]): string[] {

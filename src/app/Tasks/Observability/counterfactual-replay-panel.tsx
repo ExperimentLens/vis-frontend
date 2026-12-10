@@ -212,6 +212,7 @@ const CounterfactualReplayPanel = ({
               </Box>
 
               <Stack direction="row" spacing={0.75} alignItems="center">
+                {result?.replayModel && <MetaChip label="ran on" value={result.replayModel} />}
                 {result && <MetaChip label="diff" value={result.diffRatio.toFixed(2)} />}
 
                 <Button

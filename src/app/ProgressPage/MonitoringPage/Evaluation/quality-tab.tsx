@@ -6,10 +6,11 @@ import { useAppDispatch, useAppSelector } from '../../../../store/store';
 import type { TraceDetail } from '../../../../shared/models/observability/trace-detail';
 import {
   compareToBaseline,
-  evalMetrics,
   evalLabel,
   evalName,
+  groundTruthMetrics,
   groupingParams,
+  scoreMetrics,
   scoresByGroup,
   scoresOverTime,
 } from '../../../../shared/utils/eval-quality';
@@ -24,7 +25,8 @@ import { useOpenTraces } from '../Traces/use-open-traces';
 import TracesSidePanel from '../Traces/traces-side-panel';
 import type { TraceFilters } from '../../../../shared/utils/trace-explorer';
 import type { TraceScoreSummary } from './trace-scores-card';
-import { costMetrics, groupParam, preferredBaseline, saveBaseline } from '../../../../shared/utils/experiment-conventions';
+import { costMetrics, groupParam, saveBaseline } from '../../../../shared/utils/experiment-conventions';
+import { EvaluatorScopeBar, useEvaluatorScope } from './evaluator-scope';
 
 /** A user's pick while it is still available, otherwise the data's default. */
 const pick = (chosen: string, options: string[]) => (options.includes(chosen) ? chosen : options[0] ?? '');
@@ -44,11 +46,18 @@ interface Props {
  * MLflow run metrics, so they show immediately), the baseline comparison and trend,
  * then the trace-level judges, issue scan and raw scores once traces have loaded.
  */
-export default function QualityTab({ details, tracesLoading, runNameById }: Props) {
-  const { records, startTimeById, loading } = useInsightRecords();
+export default function QualityTab({ details: allDetails, tracesLoading, runNameById }: Props) {
+  const { records: allRecords, startTimeById, loading } = useInsightRecords();
   const openTraces = useOpenTraces();
 
-  const metrics = useMemo(() => evalMetrics(records), [records]);
+  // Scores are compared under one evaluator (judge) at a time, also on the trace-level charts.
+  const scope = useEvaluatorScope(allRecords);
+  const records = scope.records;
+  const { includesRun } = scope;
+  const details = useMemo(() => allDetails.filter(d => includesRun(d.sessionId)), [allDetails, includesRun]);
+
+  // Ground-truth checks (label_correct, exact_match…) first, then the judges' evals.
+  const metrics = useMemo(() => scoreMetrics(records), [records]);
   const params = useMemo(() => groupingParams(records), [records]);
 
   // The trend chart also offers the composite score, when there is a source to build it from.
@@ -70,9 +79,22 @@ export default function QualityTab({ details, tracesLoading, runNameById }: Prop
   const param = pick(chosenParam, params);
   const timeMetric = pick(chosenMetric, timeMetrics);
 
-  const scoreRows = useMemo(() => scoresByGroup(records, param, metrics), [records, param, metrics]);
+  const scoreRows = useMemo(() => {
+    const rows = scoresByGroup(records, param, metrics);
+    const truth = groundTruthMetrics(records);
+
+    if (!truth.length) return rows;
+    // With expected answers, rank by how often a configuration was right, not by what the judges said.
+    const correct = (row: (typeof rows)[number]) => {
+      const means = truth.map(m => row.scores[m]?.mean).filter((v): v is number => v !== undefined);
+
+      return means.length ? means.reduce((a, b) => a + b, 0) / means.length : -Infinity;
+    };
+
+    return [...rows].sort((a, b) => correct(b) - correct(a));
+  }, [records, param, metrics]);
   const groups = useMemo(() => scoreRows.map(r => r.group).sort(), [scoreRows]);
-  const baseline = pick(chosenBaseline, [preferredBaseline(groups), ...groups]);
+  const baseline = pick(chosenBaseline, [scope.baseline(groups, param), ...groups]);
 
   const comparedMetrics = useMemo(
     () => [...metrics, ...costMetrics(m => records.some(r => r.metrics[m] !== undefined))],
@@ -112,10 +134,11 @@ export default function QualityTab({ details, tracesLoading, runNameById }: Prop
     },
   }), [param]);
 
-  // Group-by bar on top; below it the cards scroll on the left and a heatmap cell's traces open beside them.
+  // Judge picker and group-by bar on top; below it the cards scroll on the left and a heatmap cell's traces open beside them.
   return (
     <Stack spacing={1.5} sx={{ flex: 1, minHeight: 0 }}>
       <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flexWrap: 'wrap', rowGap: 1, flexShrink: 0 }}>
+        <EvaluatorScopeBar scope={scope} />
         {hasEvals && params.length > 0 && (
           <Box sx={{ width: 220 }}>
             <SearchableSelect

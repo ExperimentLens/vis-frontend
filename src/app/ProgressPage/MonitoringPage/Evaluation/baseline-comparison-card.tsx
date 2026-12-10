@@ -7,7 +7,7 @@ import SegmentedToggle from '../../../../shared/components/segmented-toggle';
 import { EmptyNote } from '../LLMOverview/chart-kit';
 import { StyledDataGrid, TruncMono } from '../LLMOverview/llm-monitoring-shared';
 import { MONO } from '../../../../shared/models/observability/agentic-conventions';
-import { evalLabel, isEvalMetric } from '../../../../shared/utils/eval-quality';
+import { evalLabel, isScoreMetric } from '../../../../shared/utils/eval-quality';
 import type { ChangeVerdict, MetricChange } from '../../../../shared/utils/eval-quality';
 import { formatPValue, formatStat } from '../../../../shared/utils/run-statistics';
 
@@ -83,7 +83,7 @@ export default function BaselineComparisonCard({ param, groups, baseline, onBase
       },
       ...metrics.map<GridColDef>(metric => ({
         field: metric,
-        headerName: isEvalMetric(metric) ? evalLabel(metric) : metric,
+        headerName: isScoreMetric(metric) ? evalLabel(metric) : metric,
         width: 128,
         headerAlign: 'right',
         align: 'right',

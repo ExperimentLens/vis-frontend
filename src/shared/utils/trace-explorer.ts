@@ -1,3 +1,4 @@
+import type { Score } from '../models/observability/score';
 import type { TraceDetail } from '../models/observability/trace-detail';
 import type { GenOutput } from '../models/observability/agentic-conventions';
 import { isErrorLevel, isJudge, prettyName } from '../models/observability/agentic-conventions';
@@ -45,6 +46,7 @@ interface RunInfo {
   name?: string;
   status?: string;
   params?: Array<{ name: string; value: unknown }>;
+  metrics?: Array<{ name: string }>;
 }
 
 const paramsOf = (run: RunInfo | undefined) => Object.fromEntries((run?.params ?? []).map(p => [p.name, String(p.value)]));
@@ -59,17 +61,28 @@ export const traceCaseId = (t: TraceDetail): string | undefined => {
 /**
  * One record per case trace of a dataset run (run_unit "dataset"): the run's params plus the
  * case id, and the case's own metrics, which the SDK attaches to the trace as NUMERIC scores.
+ * A case metric scored explicitly with ctx.score(..., "BOOLEAN") (e.g. label_correct, to keep
+ * its rationale) is not scored again as NUMERIC, so a BOOLEAN score counts too when the run
+ * logged a metric of that name; judge verdicts (judge_*) don't, their eval_* scores do.
  * Statistics over these see the cases, as with experiments that log one run per case.
  * Completed runs only, as toRunRecords; traces without metric scores (failed cases) are left out.
  */
 export function caseRecords(details: TraceDetail[], runs: RunInfo[]): RunRecord[] {
   const completed = new Map(runs.filter(r => r.status === 'COMPLETED').map(r => [r.id, r]));
+  const runMetrics = new Map([...completed.values()].map(r => [r.id, new Set((r.metrics ?? []).map(m => m.name))]));
 
   return details.flatMap(t => {
     const run = completed.get(t.sessionId);
-    const metrics = Object.fromEntries((t.scores ?? [])
-      .filter(sc => sc.dataType === 'NUMERIC' && sc.name && !isHumanScoreName(sc.name) && Number.isFinite(sc.value))
-      .map(sc => [sc.name as string, sc.value as number]));
+    const logged = runMetrics.get(t.sessionId);
+    const isCaseMetric = (sc: Score) =>
+      sc.dataType === 'NUMERIC' || (sc.dataType === 'BOOLEAN' && Boolean(logged?.has(sc.name as string)));
+    const metrics: Record<string, number> = {};
+
+    (t.scores ?? [])
+      .filter(sc => sc.name && !isHumanScoreName(sc.name) && Number.isFinite(sc.value) && isCaseMetric(sc))
+      // NUMERIC first, so it wins if a metric was scored both ways.
+      .sort((a, b) => Number(a.dataType === 'NUMERIC') - Number(b.dataType === 'NUMERIC'))
+      .forEach(sc => { metrics[sc.name as string] = sc.value as number; });
 
     if (!run || !Object.keys(metrics).length) return [];
     const caseId = traceCaseId(t);
