@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Box, Button, Chip, Divider, IconButton, Paper, Stack, Tooltip, Typography, alpha } from '@mui/material';
+import { useMemo, useState } from 'react';
+import { Box, Button, ButtonBase, Chip, Collapse, Divider, IconButton, Paper, Stack, Tooltip, Typography, alpha } from '@mui/material';
+import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
 import KeyboardArrowUpRoundedIcon from '@mui/icons-material/KeyboardArrowUpRounded';
@@ -15,6 +16,8 @@ import { useAppDispatch } from '../../../../store/store';
 import { createAnnotation } from '../../../../store/slices/observabilitySlice';
 import AnnotateForm from '../../../Tasks/Observability/annotate-form';
 import type { AnnotationSavePayload } from '../../../Tasks/Observability/annotate-form';
+import CitedAnswer from '../../../Tasks/Observability/cited-answer';
+import { retrievedDocs } from '../../../../shared/utils/citations';
 
 interface Props {
   row: TraceRow;
@@ -37,6 +40,55 @@ const Section = ({ label, children }: { label: string; children: React.ReactNode
   </Stack>
 );
 
+type SectionKey = 'sources' | 'checks' | 'annotations' | 'steps';
+type SectionState = Record<SectionKey, boolean>;
+
+// Checks and steps open: they are why you opened the trace. Sources and annotations on demand.
+const DEFAULT_SECTIONS: SectionState = { sources: false, checks: true, annotations: false, steps: true };
+const SECTIONS_KEY = 'experimentlens.tracePeek.sections';
+
+const loadSections = (): SectionState => {
+  try {
+    return { ...DEFAULT_SECTIONS, ...JSON.parse(localStorage.getItem(SECTIONS_KEY) ?? '{}') };
+  } catch {
+    return DEFAULT_SECTIONS;
+  }
+};
+
+/** Open/closed per section, kept while paging through traces and between visits. */
+const useSections = () => {
+  const [sections, setSections] = useState<SectionState>(loadSections);
+
+  const setSection = (key: SectionKey, open: boolean) =>
+    setSections(prev => {
+      const next = { ...prev, [key]: open };
+
+      try {
+        localStorage.setItem(SECTIONS_KEY, JSON.stringify(next));
+      } catch {
+        // Storage full or blocked: the choice still holds for this visit.
+      }
+
+      return next;
+    });
+
+  return [sections, setSection] as const;
+};
+
+const CollapsibleSection = ({ label, open, onToggle, children }: { label: string; open: boolean; onToggle: () => void; children: React.ReactNode }) => (
+  <Stack>
+    <ButtonBase onClick={onToggle} aria-expanded={open} sx={{ alignSelf: 'flex-start', gap: 0.25, borderRadius: 0.5 }}>
+      <ExpandMoreRoundedIcon
+        sx={{ fontSize: 16, color: 'text.secondary', transition: 'transform 0.15s ease', transform: open ? 'none' : 'rotate(-90deg)' }}
+      />
+      <Typography variant="captionLabel" sx={{ color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</Typography>
+    </ButtonBase>
+    <Collapse in={open} unmountOnExit>
+      <Box sx={{ pt: 0.5 }}>{children}</Box>
+    </Collapse>
+  </Stack>
+);
+
 /** The selected trace without leaving the list: question, answer, every verdict and the steps. */
 export default function TracePeekPanel({ row, position, total, onPrev, onNext, onClose, onOpenFull, compareOpen, onToggleCompare, compare }: Props) {
   // Failed checks first: they are why you opened this trace.
@@ -44,6 +96,8 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
   const scores = [...(row.trace.scores ?? [])].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   const dispatch = useAppDispatch();
   const [saving, setSaving] = useState(false);
+  const docs = useMemo(() => retrievedDocs(row.trace), [row.trace]);
+  const [sections, setSection] = useSections();
 
   const handleAnnotate = (payload: AnnotationSavePayload) => {
     setSaving(true);
@@ -85,14 +139,22 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
           <Section label="Compared with another variant">{compare}</Section>
         ) : (
           <Section label="Answer">
-            <Box sx={{ p: 1.25, borderRadius: 1, bgcolor: 'action.hover' }}>
-              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{row.answer}</Typography>
-            </Box>
+            <CitedAnswer
+              key={row.id}
+              answer={row.answer}
+              docs={docs}
+              sourcesOpen={sections.sources}
+              onSourcesOpenChange={open => setSection('sources', open)}
+            />
           </Section>
         )}
 
         {judges.length > 0 && (
-          <Section label={`Checks · ${row.failedChecks.length} failed`}>
+          <CollapsibleSection
+            label={`Checks · ${row.failedChecks.length} failed`}
+            open={sections.checks}
+            onToggle={() => setSection('checks', !sections.checks)}
+          >
             <Stack spacing={0.75}>
               {judges.map(j => (
                 <Stack key={j.name} direction="row" spacing={1} alignItems="flex-start">
@@ -104,11 +166,15 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
                 </Stack>
               ))}
             </Stack>
-          </Section>
+          </CollapsibleSection>
         )}
 
         {scores.length > 0 && (
-          <Section label={`Annotations · ${scores.length}`}>
+          <CollapsibleSection
+            label={`Annotations · ${scores.length}`}
+            open={sections.annotations}
+            onToggle={() => setSection('annotations', !sections.annotations)}
+          >
             <Stack spacing={0.75}>
               {scores.map(s => {
                 const tone = scoreTone(s);
@@ -134,16 +200,20 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
                 );
               })}
             </Stack>
-          </Section>
+          </CollapsibleSection>
         )}
 
         {/* <Section label="Human annotation"> */}
           <AnnotateForm scores={[]} showScores={false} targetLabel="trace" onSave={handleAnnotate} saving={saving} />
         {/* </Section> */}
 
-        <Section label={`Steps · ${formatMs(row.latencyMs)}${row.tokens ? ` · ${row.tokens.toLocaleString()} tokens` : ''}`}>
+        <CollapsibleSection
+          label={`Steps · ${formatMs(row.latencyMs)}${row.tokens ? ` · ${row.tokens.toLocaleString()} tokens` : ''}`}
+          open={sections.steps}
+          onToggle={() => setSection('steps', !sections.steps)}
+        >
           <ObservationWaterfall observations={row.trace.observations} />
-        </Section>
+        </CollapsibleSection>
       </Stack>
 
       <Divider />
