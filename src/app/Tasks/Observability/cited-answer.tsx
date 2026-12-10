@@ -3,7 +3,7 @@ import { Box, ButtonBase, Collapse, Stack, Tooltip, Typography, alpha, useTheme 
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import type { Theme } from '@mui/material';
 import { MONO } from '../../../shared/models/observability/agentic-conventions';
-import { citedIndexes, splitCitations } from '../../../shared/utils/citations';
+import { citedIndexes, docLabel, splitCitations } from '../../../shared/utils/citations';
 import type { RetrievedDoc } from '../../../shared/utils/citations';
 
 interface Props {
@@ -17,7 +17,6 @@ interface Props {
 
 const PREVIEW_CHARS = 280;
 
-const docLabel = (d: RetrievedDoc) => d.title ?? d.source ?? d.docId ?? `Document ${d.index}`;
 
 const CiteChip = ({ n, doc, selected, onClick }: { n: number; doc?: RetrievedDoc; selected: boolean; onClick: () => void }) => {
   const theme = useTheme();

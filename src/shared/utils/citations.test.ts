@@ -75,3 +75,15 @@ describe('splitCitations', () => {
     expect(citedIndexes(splitCitations('[2] then [1][2] and [3–4]'))).toEqual([2, 1, 3, 4]);
   });
 });
+
+describe('docLabel', () => {
+  it('prefers title, then the first line, cut at a word', async () => {
+    const { docLabel } = await import('./citations');
+
+    expect(docLabel({ index: 1, content: 'x', title: 'Guide' })).toBe('Guide');
+    expect(docLabel({ index: 2, content: 'Short criterion.' })).toBe('Short criterion.');
+    expect(docLabel({ index: 3, content: 'A claim backed by specific, quantified numbers (percentages, dates, units) is less likely.' }))
+      .toBe('A claim backed by specific, quantified numbers…');
+    expect(docLabel({ index: 4, content: '  ' })).toBe('Document 4');
+  });
+});

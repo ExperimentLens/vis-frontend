@@ -17,7 +17,8 @@ import { createAnnotation } from '../../../../store/slices/observabilitySlice';
 import AnnotateForm from '../../../Tasks/Observability/annotate-form';
 import type { AnnotationSavePayload } from '../../../Tasks/Observability/annotate-form';
 import CitedAnswer from '../../../Tasks/Observability/cited-answer';
-import { retrievedDocs } from '../../../../shared/utils/citations';
+import { citedIndexes, retrievedDocs, splitCitations } from '../../../../shared/utils/citations';
+import AnswerAttribution from '../../../Tasks/Observability/answer-attribution';
 
 interface Props {
   row: TraceRow;
@@ -40,11 +41,11 @@ const Section = ({ label, children }: { label: string; children: React.ReactNode
   </Stack>
 );
 
-type SectionKey = 'sources' | 'checks' | 'annotations' | 'steps';
+type SectionKey = 'sources' | 'attribution' | 'checks' | 'annotations' | 'steps';
 type SectionState = Record<SectionKey, boolean>;
 
 // Checks and steps open: they are why you opened the trace. Sources and annotations on demand.
-const DEFAULT_SECTIONS: SectionState = { sources: false, checks: true, annotations: false, steps: true };
+const DEFAULT_SECTIONS: SectionState = { sources: false, attribution: false, checks: true, annotations: false, steps: true };
 const SECTIONS_KEY = 'experimentlens.tracePeek.sections';
 
 const loadSections = (): SectionState => {
@@ -97,6 +98,7 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
   const dispatch = useAppDispatch();
   const [saving, setSaving] = useState(false);
   const docs = useMemo(() => retrievedDocs(row.trace), [row.trace]);
+  const cited = useMemo(() => citedIndexes(splitCitations(row.answer)), [row.answer]);
   const [sections, setSection] = useSections();
 
   const handleAnnotate = (payload: AnnotationSavePayload) => {
@@ -147,6 +149,16 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
               onSourcesOpenChange={open => setSection('sources', open)}
             />
           </Section>
+        )}
+
+        {docs.length > 0 && !compareOpen && (
+          <CollapsibleSection
+            label="Why this answer?"
+            open={sections.attribution}
+            onToggle={() => setSection('attribution', !sections.attribution)}
+          >
+            <AnswerAttribution key={row.id} traceId={row.id} docs={docs} cited={cited} />
+          </CollapsibleSection>
         )}
 
         {judges.length > 0 && (

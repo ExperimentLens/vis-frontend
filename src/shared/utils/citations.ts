@@ -111,3 +111,28 @@ export const splitCitations = (answer: string): AnswerPart[] => {
 /** Every cited number, in first-cited order, without repeats. */
 export const citedIndexes = (parts: AnswerPart[]): number[] =>
   [...new Set(parts.flatMap(p => ('cites' in p ? p.cites : [])))];
+
+const NAME_CHARS = 60;
+
+/** A document's display name: its title, source or id, else the start of its first line. */
+export const docLabel = (d: RetrievedDoc): string => {
+  const named = d.title ?? d.source ?? d.docId;
+
+  if (named) {
+    return named;
+  }
+
+  const line = d.content.split('\n').map(l => l.replace(/^[\s#*>-]+/, '').trim()).find(Boolean);
+
+  if (!line) {
+    return `Document ${d.index}`;
+  }
+
+  if (line.length <= NAME_CHARS) {
+    return line;
+  }
+
+  const cut = line.slice(0, NAME_CHARS);
+
+  return `${cut.slice(0, cut.lastIndexOf(' ') > 20 ? cut.lastIndexOf(' ') : NAME_CHARS).replace(/[\s,;:.]+$/, '')}…`;
+};
