@@ -13,9 +13,10 @@
  */
 /**
  * `ground_truth`: checked against an expected answer without a judge (label accuracy, exact match).
+ * `check`: any other deterministic check, not a verdict on the answer (citation validity, retrieval recall).
  * `evaluation`: what measuring cost (e.g. judge_tokens), not what the system under test cost.
  */
-export type MetricKind = 'ground_truth' | 'quality' | 'safety' | 'cost' | 'evaluation' | 'other';
+export type MetricKind = 'ground_truth' | 'quality' | 'safety' | 'check' | 'cost' | 'evaluation' | 'other';
 
 export interface MetricDefinition {
   pass?: number;

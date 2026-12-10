@@ -29,6 +29,16 @@ const QUALITY_PASS_MARK = 0.5;
 
 export const isEvalMetric = (metric: string) => metric.startsWith(EVAL_METRIC_PREFIX);
 
+/** A deterministic check that isn't a verdict on the answer: citation validity, retrieval recall… */
+export const isCheckMetric = (metric: string) => metricDefinition(metric)?.kind === 'check';
+
+/**
+ * An eval_* score that is a verdict on the answer: an LLM judge's, or a rule-based safety check
+ * like pii_leakage. The SDK's deterministic checks are eval_* too, but declare themselves
+ * ground_truth or check, and are counted as those instead.
+ */
+const isVerdictEval = (metric: string) => isEvalMetric(metric) && !isGroundTruthMetric(metric) && !isCheckMetric(metric);
+
 export const evalName = (metric: string) =>
   isEvalMetric(metric) ? metric.slice(EVAL_METRIC_PREFIX.length) : metric;
 
@@ -58,11 +68,11 @@ export const scoreTone = (metric: string, value: number): ScoreTone => {
   return value >= mark - 0.25 ? 'warn' : 'bad';
 };
 
-/** Eval metrics present in the records, quality first, then safety, each alphabetical. */
+/** Eval verdicts present in the records, quality first, then safety, each alphabetical. */
 export function evalMetrics(records: RunRecord[]): string[] {
   const names = new Set<string>();
 
-  records.forEach(r => Object.keys(r.metrics).filter(isEvalMetric).forEach(m => names.add(m)));
+  records.forEach(r => Object.keys(r.metrics).filter(isVerdictEval).forEach(m => names.add(m)));
 
   return [...names].sort((a, b) => Number(isSafetyEval(a)) - Number(isSafetyEval(b)) || a.localeCompare(b));
 }
@@ -72,10 +82,19 @@ export function evalMetrics(records: RunRecord[]): string[] {
  * records and on a 0..1 scale, alphabetical. These outrank judge scores as the quality signal.
  */
 export function groundTruthMetrics(records: RunRecord[]): string[] {
+  return unitMetrics(records, isGroundTruthMetric);
+}
+
+/** Declared checks (citation validity, retrieval recall…) present on a 0..1 scale, alphabetical. */
+export function checkMetrics(records: RunRecord[]): string[] {
+  return unitMetrics(records, isCheckMetric);
+}
+
+function unitMetrics(records: RunRecord[], include: (metric: string) => boolean): string[] {
   const values = new Map<string, number[]>();
 
   records.forEach(r => Object.entries(r.metrics).forEach(([m, v]) => {
-    if (isGroundTruthMetric(m)) values.set(m, [...(values.get(m) ?? []), v]);
+    if (include(m)) values.set(m, [...(values.get(m) ?? []), v]);
   }));
 
   return [...values.entries()]
@@ -84,11 +103,11 @@ export function groundTruthMetrics(records: RunRecord[]): string[] {
     .sort();
 }
 
-/** A per-case check the UI shows like an eval: a judge's eval_* score or a ground-truth metric. */
-export const isScoreMetric = (metric: string) => isEvalMetric(metric) || isGroundTruthMetric(metric);
+/** A per-case score the UI shows like an eval: a judge's eval_*, a ground-truth metric or a check. */
+export const isScoreMetric = (metric: string) => isEvalMetric(metric) || isGroundTruthMetric(metric) || isCheckMetric(metric);
 
-/** Ground-truth metrics first, then the eval scores: the columns of the score heatmap. */
-export const scoreMetrics = (records: RunRecord[]) => [...groundTruthMetrics(records), ...evalMetrics(records)];
+/** Ground-truth metrics, then checks, then the eval verdicts: the columns of the score heatmap. */
+export const scoreMetrics = (records: RunRecord[]) => [...groundTruthMetrics(records), ...checkMetrics(records), ...evalMetrics(records)];
 
 /** Params that split the runs into configurations, the SDK's group param (`variant`) first. */
 export function groupingParams(records: RunRecord[]): string[] {

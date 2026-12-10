@@ -1,14 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
+  checkMetrics,
   compareToBaseline,
   daysSpanned,
   evalMetrics,
+  groundTruthMetrics,
   groupingParams,
   scoresByGroup,
   scoresByPeriod,
+  scoreMetrics,
   scoresOverTime,
   scoreTone,
 } from './eval-quality';
+import { setExperimentConventions } from './experiment-conventions';
 import type { ScorePoint } from './eval-quality';
 import { inferDirection } from './run-statistics';
 import type { RunRecord } from './run-statistics';
@@ -145,5 +149,32 @@ describe('scoresByPeriod', () => {
   it('counts the days the scores span', () => {
     expect(daysSpanned(points)).toBe(2);
     expect(daysSpanned(points.slice(0, 3))).toBe(1);
+  });
+});
+
+describe('the SDK deterministic checks', () => {
+  afterEach(() => setExperimentConventions('', {}));
+
+  // What ctx.evaluate() declares for them: eval_* names, but not judge verdicts.
+  const declare = () => setExperimentConventions('checks', {
+    'experimentlens.metric.eval_exact_match': '{"pass": 1.0, "direction": "maximize", "kind": "ground_truth"}',
+    'experimentlens.metric.eval_citation_validity': '{"pass": 1.0, "direction": "maximize", "kind": "check"}',
+    'experimentlens.metric.eval_retrieval_recall_at_k': '{"pass": 0.5, "direction": "maximize", "kind": "check"}',
+    'experimentlens.metric.eval_faithfulness': '{"pass": 0.5, "direction": "maximize", "kind": "quality"}',
+  });
+  const records = [run('a', 'x', { eval_exact_match: 1, eval_citation_validity: 0, eval_retrieval_recall_at_k: 0.5, eval_faithfulness: 0.75 })];
+
+  it('are grouped by their declared kind, each once, and not counted as judge scores', () => {
+    declare();
+
+    expect(groundTruthMetrics(records)).toEqual(['eval_exact_match']);
+    expect(checkMetrics(records)).toEqual(['eval_citation_validity', 'eval_retrieval_recall_at_k']);
+    expect(evalMetrics(records)).toEqual(['eval_faithfulness']);
+    expect(scoreMetrics(records)).toEqual(['eval_exact_match', 'eval_citation_validity', 'eval_retrieval_recall_at_k', 'eval_faithfulness']);
+  });
+
+  it('fall back to judge scores when the experiment declares nothing (older SDK)', () => {
+    expect(evalMetrics(records)).toHaveLength(4);
+    expect(checkMetrics(records)).toEqual([]);
   });
 });
