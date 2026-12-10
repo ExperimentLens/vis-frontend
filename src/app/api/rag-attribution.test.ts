@@ -41,5 +41,11 @@ describe('parseTraceAttribution', () => {
 describe('attributionCalls', () => {
   it('counts every subset plus the two counterfactual answers', () => {
     expect(attributionCalls(4)).toBe(18);
+    expect(attributionCalls(5)).toBe(34);
+  });
+
+  it('stays within the sampled budget above 5 documents, matching vis-api', () => {
+    expect(attributionCalls(6)).toBe(49);
+    expect(attributionCalls(12)).toBe(48);
   });
 });

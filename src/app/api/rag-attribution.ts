@@ -77,13 +77,52 @@ export const parseTraceAttribution = (raw: RawResponse): TraceAttribution => {
   };
 };
 
-/** Runs Shapley attribution plus a remove-the-top-document check on a trace's retrieved documents. Slow: 2^N model calls. */
-export const explainTrace = (traceId: string) =>
-  api
-    .post<RawResponse>(`/rag-explainability/traces/${encodeURIComponent(traceId)}`, null, { timeout: 0 })
-    .then(r => parseTraceAttribution(r.data));
+export type AttributionState = 'none' | 'queued' | 'running' | 'done' | 'failed';
 
-/** Model calls one run makes: every subset of the documents, plus the counterfactual's two answers. */
-export const attributionCalls = (documents: number) => 2 ** documents + 2;
+/** A trace's attribution run, as vis-api reports it while it queues, runs and finishes. */
+export interface AttributionJob {
+  traceId: string;
+  state: AttributionState;
+  documents?: number;
+  expectedCalls?: number;
+  /** From the measured time per model call of earlier runs. */
+  estimatedSeconds?: number;
+  /** Runs that go before this one, while queued. */
+  ahead?: number;
+  elapsedSeconds?: number;
+  result?: TraceAttribution;
+  message?: string;
+}
 
-export const MAX_ATTRIBUTION_DOCUMENTS = 8;
+type RawJob = Omit<AttributionJob, 'result'> & { result?: RawResponse };
+
+const parseJob = (raw: RawJob): AttributionJob => ({ ...raw, result: raw.result ? parseTraceAttribution(raw.result) : undefined });
+
+const path = (traceId: string) => `/rag-explainability/traces/${encodeURIComponent(traceId)}/attribution`;
+
+/** The trace's run or stored result; state 'none' when there is neither. */
+export const getAttribution = (traceId: string) =>
+  api.get<RawJob>(path(traceId)).then(r => parseJob(r.data));
+
+/** Starts a background run (or joins the one going); rerun ignores a stored result. */
+export const startAttribution = (traceId: string, rerun = false) =>
+  api.post<RawJob>(path(traceId), null, { params: rerun ? { rerun: true } : undefined }).then(r => parseJob(r.data));
+
+// Mirrors rag_attribution.py and TraceAttributionService.expectedCalls: exact Shapley values up to
+// 5 documents (2^n calls), then shared random orderings within a budget; +2 for the counterfactual.
+const EXACT_MAX_DOCUMENTS = 5;
+const SAMPLED_CALL_BUDGET = 48;
+
+export const isSampled = (documents: number) => documents > EXACT_MAX_DOCUMENTS;
+
+/** Model calls one run makes. */
+export const attributionCalls = (documents: number) => {
+  if (!isSampled(documents)) {
+    return 2 ** documents + 2;
+  }
+  const orderings = Math.max(2, Math.floor((SAMPLED_CALL_BUDGET - 2) / Math.max(1, documents - 1)));
+
+  return orderings * (documents - 1) + 2 + 2;
+};
+
+export const MAX_ATTRIBUTION_DOCUMENTS = 12;
