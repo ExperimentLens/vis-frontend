@@ -29,6 +29,7 @@ import type { ClearsCategory, DetectedIssue } from '../../../../shared/models/ob
 import { isGeneration, isJudge, modelOf } from '../../../../shared/models/observability/agentic-conventions';
 import { appSettings } from '../../../../shared/utils/app-settings';
 import { api } from '../../../api/api';
+import { executionIssues, failedSteps, mergeIssues } from '../../../../shared/utils/issue-rules';
 
 interface Props {
   details: TraceDetail[];
@@ -119,16 +120,24 @@ export default function DetectIssuesPanel({ details, runNameById }: Props) {
       .slice(0, sampleSize);
 
     dispatch(detectIssues({
-      traces: sample.map(t => ({ traceId: t.id, question: traceQuestion(t), answer: traceAnswer(t) })),
+      traces: sample.map(t => ({ traceId: t.id, question: traceQuestion(t), answer: traceAnswer(t), errors: failedSteps(t) })),
       categories,
       model,
     }));
   };
 
+  // Failed steps are read from the traces themselves, before and without the LLM, across every
+  // trace rather than the scanned sample.
+  const traceIssues = useMemo(
+    () => (categories.includes('Execution') ? executionIssues(details) : []),
+    [details, categories],
+  );
+  const allIssues = useMemo(() => mergeIssues(traceIssues, data?.issues ?? []), [traceIssues, data]);
+
   const issuesByCategory = useMemo(() => {
     const m = new Map<string, DetectedIssue[]>();
 
-    (data?.issues ?? []).forEach(issue => {
+    allIssues.forEach(issue => {
       const key = issue.category ?? 'Other';
       const arr = m.get(key) ?? [];
 
@@ -137,11 +146,14 @@ export default function DetectIssuesPanel({ details, runNameById }: Props) {
     });
 
     return m;
-  }, [data]);
+  }, [allIssues]);
 
-  const cardDetails = data
-    ? `Scanned ${data.scannedCount} trace${data.scannedCount === 1 ? '' : 's'} · ${data.issues.length} issue${data.issues.length === 1 ? '' : 's'} found${data.failedTraceIds.length > 0 ? ` · ${data.failedTraceIds.length} failed to scan` : ''}`
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const failedPart = traceIssues.length > 0 ? `${plural(traceIssues.length, 'trace')} with failed steps` : null;
+  const judgePart = data
+    ? `LLM scanned ${plural(data.scannedCount, 'trace')}, ${plural(allIssues.length - traceIssues.length, 'issue')}${data.failedTraceIds.length > 0 ? `, ${data.failedTraceIds.length} failed to scan` : ''}`
     : `LLM judge (${model || serverDefault || 'server default'}) — CLEARS framework`;
+  const cardDetails = [failedPart, judgePart].filter(Boolean).join(' · ');
 
   return (
     <ResponsiveCardTable
@@ -224,18 +236,22 @@ export default function DetectIssuesPanel({ details, runNameById }: Props) {
       }
     >
       {error && (
-        <Typography variant="bodySm" sx={{ color: 'error.main', p: 1.5 }}>{error}</Typography>
+        <Typography variant="bodySm" sx={{ color: 'error.main', p: 1.5, pb: allIssues.length ? 0 : 1.5 }}>{error}</Typography>
       )}
 
       {!error && !data && !loading && (
-        <Box sx={{ p: 1.5 }}>
-          <EmptyNote>No scan run yet — open scan settings and run above.</EmptyNote>
+        <Box sx={{ p: 1.5, pb: allIssues.length ? 0 : 1.5 }}>
+          <EmptyNote>
+            {traceIssues.length > 0
+              ? 'Failed steps below are read from the traces. Run the scan to also check answer quality.'
+              : 'No failed steps recorded. Run the scan to check answer quality.'}
+          </EmptyNote>
         </Box>
       )}
 
-      {data && (
+      {(data || allIssues.length > 0) && (
         <Stack spacing={1} sx={{ p: 1.5 }}>
-          {data.issues.length === 0 ? (
+          {allIssues.length === 0 ? (
             <EmptyNote>No issues found in this sample.</EmptyNote>
           ) : (
             Array.from(issuesByCategory.entries()).map(([category, issues]) => {
@@ -295,6 +311,13 @@ export default function DetectIssuesPanel({ details, runNameById }: Props) {
                             {issue.severity && (
                               <Chip size="small" label={issue.severity} sx={{ height: 15, fontSize: '0.55rem', fontWeight: 700, bgcolor: alpha(color, 0.15), color, flexShrink: 0 }} />
                             )}
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              label={issue.source === 'trace' ? 'recorded' : 'LLM judge'}
+                              title={issue.source === 'trace' ? 'The trace marked this step as failed' : "The judge model's reading of the question and answer"}
+                              sx={{ height: 15, fontSize: '0.55rem', fontWeight: 700, flexShrink: 0 }}
+                            />
                             <Typography
                               variant="caption"
                               sx={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}
