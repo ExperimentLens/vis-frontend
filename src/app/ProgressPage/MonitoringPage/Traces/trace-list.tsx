@@ -12,8 +12,6 @@ interface Props {
   rows: TraceRow[];
   selectedId: string | null;
   onSelect: (id: string) => void;
-  /** Hide the wide text columns' neighbours when the side panel takes half the width. */
-  compact: boolean;
 }
 
 const STATUS_LABEL: Record<TraceStatus, string> = { error: 'Error', fail: 'Failed a check', pass: 'Passed every check', unjudged: 'No checks' };
@@ -21,7 +19,7 @@ const STATUS_LABEL: Record<TraceStatus, string> = { error: 'Error', fail: 'Faile
 const clip = (text: string) => <Typography variant="body2" noWrap title={text} sx={{ minWidth: 0 }}>{text}</Typography>;
 
 /** One row per trace: what was asked, what came back, and how it was judged. */
-export default function TraceList({ rows, selectedId, onSelect, compact }: Props) {
+export default function TraceList({ rows, selectedId, onSelect }: Props) {
   const theme = useTheme();
 
   const columns = useMemo<GridColDef[]>(() => {
@@ -32,7 +30,7 @@ export default function TraceList({ rows, selectedId, onSelect, compact }: Props
       unjudged: theme.palette.text.disabled,
     };
 
-    const all: Array<GridColDef & { wide?: boolean }> = [
+    return [
       {
         field: 'status',
         headerName: '',
@@ -67,14 +65,14 @@ export default function TraceList({ rows, selectedId, onSelect, compact }: Props
         },
       },
       { field: 'question', headerName: 'Question', flex: 1.2, minWidth: 200, renderCell: p => clip(String(p.value)) },
-      { field: 'answer', headerName: 'Answer', flex: 1.2, minWidth: 200, wide: true, renderCell: p => clip(String(p.value)) },
+      { field: 'answer', headerName: 'Answer', flex: 1.2, minWidth: 200, renderCell: p => clip(String(p.value)) },
       {
         field: 'variant',
         headerName: 'Variant',
         width: 150,
         renderCell: p => <Typography variant="body2" noWrap sx={{ fontFamily: MONO, fontSize: '0.78rem' }} title={String(p.value)}>{String(p.value)}</Typography>,
       },
-      { field: 'caseId', headerName: 'Case', width: 90, wide: true },
+      { field: 'caseId', headerName: 'Case', width: 90 },
       {
         field: 'checks',
         headerName: 'Checks',
@@ -111,18 +109,15 @@ export default function TraceList({ rows, selectedId, onSelect, compact }: Props
         align: 'right',
         renderCell: p => <Box component="span" sx={{ fontFamily: MONO, fontSize: '0.78rem' }}>{formatMs(Number(p.value))}</Box>,
       },
-      { field: 'tokens', headerName: 'Tokens', width: 80, type: 'number', headerAlign: 'right', align: 'right', wide: true },
+      { field: 'tokens', headerName: 'Tokens', width: 80, type: 'number', headerAlign: 'right', align: 'right' },
       {
         field: 'timestamp',
         headerName: 'Started',
         width: 140,
-        wide: true,
         valueFormatter: (value: string) => new Date(value).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }),
       },
     ];
-
-    return all.filter(c => !(compact && c.wide));
-  }, [compact, theme]);
+  }, [theme]);
 
   return (
     <StyledDataGrid

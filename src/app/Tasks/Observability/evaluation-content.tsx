@@ -15,8 +15,7 @@ import { prettyName, tokensOf } from '../../../shared/models/observability/agent
 import { SectionLabel } from './trace-ui';
 import InfoMessage from '../../../shared/components/InfoMessage';
 import AssessmentIcon from '@mui/icons-material/Assessment';
-import AnnotateForm from './annotate-form';
-import type { AnnotationSavePayload } from './annotate-form';
+import { ScoreChips } from './annotate-form';
 import { TONE_COLOR, scoreTone, worstTone } from './score-dimensions';
 
 type EvaluationContentProps = {
@@ -24,8 +23,6 @@ type EvaluationContentProps = {
   checks: Score[];
   metrics: Score[];
   humanScores: Score[];
-  onAnnotateTrace: (payload: AnnotationSavePayload) => void;
-  savingAnnotation: boolean;
   /** Jump to the span an assessment was produced for/against (judge call or scored observation). */
   onJumpToSpan?: (observationId: string) => void;
 };
@@ -43,7 +40,7 @@ type Assessment = {
   observationId?: string;
 };
 
-const EvaluationContent = ({ judges, checks, metrics, humanScores, onAnnotateTrace, savingAnnotation, onJumpToSpan }: EvaluationContentProps) => {
+const EvaluationContent = ({ judges, checks, metrics, humanScores, onJumpToSpan }: EvaluationContentProps) => {
   const judgeItems = useMemo<Assessment[]>(
     () =>
       judges.map(judge => {
@@ -127,7 +124,8 @@ const EvaluationContent = ({ judges, checks, metrics, humanScores, onAnnotateTra
 
   return (
     <Stack spacing={1.5}>
-      {(() => {
+      {/* Adding annotations lives in the pane header's Annotate button; this just lists them. */}
+      {humanScores.length > 0 && (() => {
         const tone = worstTone(humanScores.map(scoreTone));
         const toneColor = TONE_COLOR[tone];
 
@@ -135,11 +133,13 @@ const EvaluationContent = ({ judges, checks, metrics, humanScores, onAnnotateTra
           <Section
             icon={tone === 'bad'
               ? <FlagRoundedIcon sx={{ fontSize: 15, color: toneColor }} />
-              : <RateReviewRoundedIcon sx={{ fontSize: 15, color: humanScores.length ? toneColor : undefined }} />}
+              : <RateReviewRoundedIcon sx={{ fontSize: 15, color: toneColor }} />}
             title="Human Annotations"
             count={humanScores.length}
           >
-            <AnnotateForm scores={humanScores} targetLabel="trace" onSave={onAnnotateTrace} saving={savingAnnotation} />
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+              <ScoreChips scores={humanScores} />
+            </Box>
           </Section>
         );
       })()}

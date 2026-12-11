@@ -19,7 +19,7 @@ export default function VerdictPassRateChart({
   const theme = useTheme();
   const config = useVegaThemeConfig();
   const tooltip = useVegaTooltip();
-  const [kind, setKind] = useState<'judges' | 'checks'>('judges');
+  const [kind, setKind] = useState<'judges' | 'checks'>('checks');
 
   const rows = verdictPassRates(details, kind).map(r => ({
     ...r,
@@ -35,8 +35,8 @@ export default function VerdictPassRateChart({
       value={kind}
       onChange={v => setKind(v as 'judges' | 'checks')}
       options={[
-        { value: 'judges', label: 'Judges' },
         { value: 'checks', label: 'Checks' },
+        { value: 'judges', label: 'Judges' },
       ]}
     />
   );

@@ -20,7 +20,7 @@ interface Props {
 /** Height of the scrolling list, so the card stays level with the variant map beside it. */
 const LIST_HEIGHT = 300;
 /** Below this many items the filters are noise. */
-const FILTER_FROM = 5;
+const FILTER_FROM = 1;
 
 /** The few things worth looking at first, most severe on top; scrolls and filters when there are many. */
 export default function AttentionCard({ items, onShowTraces, selectedTitle }: Props) {
@@ -70,7 +70,7 @@ export default function AttentionCard({ items, onShowTraces, selectedTitle }: Pr
                 placeholder="Filter by name or metric"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
-                sx={{ flex: 1, minWidth: 160 }}
+                sx={{ flex: 1, minWidth: 160, '& .MuiInputBase-root': { height: 29, fontSize: '0.78rem' } }}
                 slotProps={{
                   input: {
                     startAdornment: (

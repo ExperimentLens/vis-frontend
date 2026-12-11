@@ -9,7 +9,7 @@ import CompareArrowsRoundedIcon from '@mui/icons-material/CompareArrowsRounded';
 import FlagRoundedIcon from '@mui/icons-material/FlagRounded';
 import ObservationWaterfall from '../../../Tasks/Observability/trace-observation-waterfall';
 import { PassFailChip } from '../../../Tasks/Observability/trace-ui';
-import { formatMs, MONO } from '../../../../shared/models/observability/agentic-conventions';
+import { formatMs } from '../../../../shared/models/observability/agentic-conventions';
 import type { TraceRow } from '../../../../shared/utils/trace-explorer';
 import { SCORE_SOURCE_COLOR, SCORE_SOURCE_LABEL, TONE_COLOR, dimensionLabel, scoreSource, scoreTone } from '../../../Tasks/Observability/score-dimensions';
 import { useAppDispatch } from '../../../../store/store';
@@ -34,9 +34,21 @@ interface Props {
   compare: React.ReactNode;
 }
 
+/** Section title: strong label, with an optional lighter summary (counts, timings) beside it. */
+const SectionTitle = ({ label, meta, metaColor }: { label: string; meta?: string; metaColor?: string }) => (
+  <Stack direction="row" alignItems="baseline" spacing={0.75} sx={{ minWidth: 0 }}>
+    <Typography sx={{ fontSize: '0.72rem', fontWeight: 700, color: 'text.primary', textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>
+      {label}
+    </Typography>
+    {meta && (
+      <Typography variant="caption" noWrap sx={{ color: metaColor ?? 'text.secondary', fontSize: '0.7rem' }}>{meta}</Typography>
+    )}
+  </Stack>
+);
+
 const Section = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <Stack spacing={0.5}>
-    <Typography variant="captionLabel" sx={{ color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</Typography>
+  <Stack spacing={0.75} sx={{ py: 1.5 }}>
+    <SectionTitle label={label} />
     {children}
   </Stack>
 );
@@ -76,16 +88,30 @@ const useSections = () => {
   return [sections, setSection] as const;
 };
 
-const CollapsibleSection = ({ label, open, onToggle, children }: { label: string; open: boolean; onToggle: () => void; children: React.ReactNode }) => (
-  <Stack>
-    <ButtonBase onClick={onToggle} aria-expanded={open} sx={{ alignSelf: 'flex-start', gap: 0.25, borderRadius: 0.5 }}>
+interface CollapsibleSectionProps {
+  label: string;
+  meta?: string;
+  metaColor?: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}
+
+const CollapsibleSection = ({ label, meta, metaColor, open, onToggle, children }: CollapsibleSectionProps) => (
+  <Stack sx={{ py: 1 }}>
+    {/* Full-width header: reads as a control, and is an easy target. */}
+    <ButtonBase
+      onClick={onToggle}
+      aria-expanded={open}
+      sx={{ justifyContent: 'space-between', gap: 1, mx: -0.75, px: 0.75, py: 0.5, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' } }}
+    >
+      <SectionTitle label={label} meta={meta} metaColor={metaColor} />
       <ExpandMoreRoundedIcon
-        sx={{ fontSize: 16, color: 'text.secondary', transition: 'transform 0.15s ease', transform: open ? 'none' : 'rotate(-90deg)' }}
+        sx={{ fontSize: 18, color: 'text.secondary', flexShrink: 0, transition: 'transform 0.15s ease', transform: open ? 'none' : 'rotate(-90deg)' }}
       />
-      <Typography variant="captionLabel" sx={{ color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</Typography>
     </ButtonBase>
     <Collapse in={open} unmountOnExit>
-      <Box sx={{ pt: 0.5 }}>{children}</Box>
+      <Box sx={{ pt: 0.75, pb: 0.5 }}>{children}</Box>
     </Collapse>
   </Stack>
 );
@@ -110,7 +136,7 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
   return (
     <Paper variant="outlined" sx={{ height: '100%', display: 'flex', flexDirection: 'column', borderRadius: 1.5, overflow: 'hidden' }}>
       <Stack direction="row" alignItems="center" spacing={1} sx={{ px: 1.5, py: 1, borderBottom: 1, borderColor: 'divider' }}>
-        <Typography variant="body2" sx={{ fontFamily: MONO, fontWeight: 700 }} noWrap title={row.runName}>{row.variant}</Typography>
+        <Typography variant="body2" sx={{  fontWeight: 700 }} noWrap title={row.runName}>{row.variant}</Typography>
         {row.caseId !== '—' && <Chip size="small" variant="outlined" label={`case ${row.caseId}`} sx={{ height: 20 }} />}
         {row.status === 'error' && <Chip size="small" color="error" label="ERROR" sx={{ height: 20, fontWeight: 700 }} />}
         {row.judges.length > 0 && (
@@ -126,7 +152,7 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
         <Tooltip title="Close (Esc)"><IconButton size="small" onClick={onClose}><CloseRoundedIcon fontSize="small" /></IconButton></Tooltip>
       </Stack>
 
-      <Stack spacing={2} sx={{ p: 1.5, overflow: 'auto', flex: 1 }}>
+      <Stack divider={<Divider flexItem />} sx={{ px: 1.5, overflow: 'auto', flex: 1 }}>
         <Section label="Question">
           <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{row.question}</Typography>
         </Section>
@@ -163,7 +189,9 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
 
         {judges.length > 0 && (
           <CollapsibleSection
-            label={`Checks · ${row.failedChecks.length} failed`}
+            label="Checks"
+            meta={`${row.failedChecks.length} failed of ${judges.length}`}
+            metaColor={row.failedChecks.length ? 'error.main' : undefined}
             open={sections.checks}
             onToggle={() => setSection('checks', !sections.checks)}
           >
@@ -183,7 +211,8 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
 
         {scores.length > 0 && (
           <CollapsibleSection
-            label={`Annotations · ${scores.length}`}
+            label="Annotations"
+            meta={String(scores.length)}
             open={sections.annotations}
             onToggle={() => setSection('annotations', !sections.annotations)}
           >
@@ -193,8 +222,8 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
                 const source = scoreSource(s.name);
 
                 return (
-                  <Stack key={s.id} direction="row" spacing={1} alignItems="flex-start">
-                    <Box sx={{ flexShrink: 0, pt: 0.25 }}>
+                  <Stack key={s.id} direction="row" spacing={1} alignItems={s.comment ? 'flex-start' : 'center'}>
+                    <Box sx={{ flexShrink: 0, pt: s.comment ? 0.25 : 0, display: 'flex' }}>
                       <Chip
                         size="small"
                         icon={tone === 'bad' && source !== 'human' ? <FlagRoundedIcon sx={{ fontSize: '12px !important' }} /> : undefined}
@@ -216,11 +245,14 @@ export default function TracePeekPanel({ row, position, total, onPrev, onNext, o
         )}
 
         {/* <Section label="Human annotation"> */}
-          <AnnotateForm scores={[]} showScores={false} targetLabel="trace" onSave={handleAnnotate} saving={saving} />
+          <Box sx={{ py: 1.5 }}>
+            <AnnotateForm scores={[]} showScores={false} targetLabel="trace" onSave={handleAnnotate} saving={saving} />
+          </Box>
         {/* </Section> */}
 
         <CollapsibleSection
-          label={`Steps · ${formatMs(row.latencyMs)}${row.tokens ? ` · ${row.tokens.toLocaleString()} tokens` : ''}`}
+          label="Steps"
+          meta={`${formatMs(row.latencyMs)}${row.tokens ? ` · ${row.tokens.toLocaleString()} tokens` : ''}`}
           open={sections.steps}
           onToggle={() => setSection('steps', !sections.steps)}
         >

@@ -12,7 +12,7 @@ import type { GenInput, GenOutput } from '../../../shared/models/observability/a
 import { colorForType } from './trace-observation-waterfall';
 import { CodeBlock, CopyButton, MetaChip, PassFailChip, SectionLabel } from './trace-ui';
 import CounterfactualReplayPanel from './counterfactual-replay-panel';
-import AnnotateForm from './annotate-form';
+import AnnotateForm, { ScoreChips } from './annotate-form';
 import type { AnnotationSavePayload } from './annotate-form';
 import JsonTree from './json-tree';
 import { replayableCall } from '../../../shared/utils/replay';
@@ -71,6 +71,8 @@ const SpanDetail = ({ obs, scores = [], onAnnotate, savingAnnotation = false }: 
               : tokens.total_tokens}
           />
         )}
+        {/* Without a form here (the host owns annotating), still show what this step was scored. */}
+        {!onAnnotate && <ScoreChips scores={scores} />}
       </Stack>
 
       <Stack spacing={2}>

@@ -24,6 +24,10 @@ interface Props {
   saving: boolean
   /** Show existing scores as chips beside the button. Off where the host already lists them. */
   showScores?: boolean
+  /** Render the form already open, without its toggle button (e.g. inside a popover). */
+  inline?: boolean
+  /** Called after save or cancel in inline mode, so the host can close. */
+  onDone?: () => void
 }
 
 const scoreDisplay = (score: Score): string => {
@@ -40,8 +44,35 @@ const scoreDisplay = (score: Score): string => {
   return `${label}: ${score.value ?? '—'}`;
 };
 
-const AnnotateForm = ({ scores, targetLabel, onSave, saving, showScores = true }: Props) => {
-  const [open, setOpen] = useState(false);
+/** Existing scores as tone-colored chips. */
+export const ScoreChips = ({ scores }: { scores: Score[] }) => (
+  <>
+    {scores.map(s => {
+      const tone = scoreTone(s);
+      const color = TONE_COLOR[tone];
+
+      return (
+        <Chip
+          key={s.id}
+          size="small"
+          label={scoreDisplay(s) + (s.comment ? ` — ${s.comment}` : '')}
+          sx={{
+            height: 18,
+            fontSize: '0.62rem',
+            fontWeight: tone === 'good' ? 400 : 700,
+            bgcolor: alpha(color, 0.1),
+            color,
+            border: tone === 'bad' ? `1px solid ${alpha(color, 0.4)}` : 'none',
+          }}
+        />
+      );
+    })}
+  </>
+);
+
+const AnnotateForm = ({ scores, targetLabel, onSave, saving, showScores = true, inline = false, onDone }: Props) => {
+  const [isOpen, setOpen] = useState(false);
+  const open = inline || isOpen;
   const [dimension, setDimension] = useState<ScoreDimension>(SCORE_DIMENSIONS[0]);
   const [numericValue, setNumericValue] = useState<number | null>(null);
   const [boolValue, setBoolValue] = useState<boolean | null>(null);
@@ -72,43 +103,37 @@ const AnnotateForm = ({ scores, targetLabel, onSave, saving, showScores = true }
     }
     setOpen(false);
     resetForm();
+    onDone?.();
+  };
+
+  const handleCancel = () => {
+    setOpen(false);
+    resetForm();
+    onDone?.();
   };
 
   return (
-    <Box sx={{ mt: 1 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-        {showScores && scores.map(s => {
-          const tone = scoreTone(s);
-          const color = TONE_COLOR[tone];
-
-          return (
-            <Chip
-              key={s.id}
-              size="small"
-              label={scoreDisplay(s) + (s.comment ? ` — ${s.comment}` : '')}
-              sx={{
-                height: 18,
-                fontSize: '0.62rem',
-                fontWeight: tone === 'good' ? 400 : 700,
-                bgcolor: alpha(color, 0.1),
-                color,
-                border: tone === 'bad' ? `1px solid ${alpha(color, 0.4)}` : 'none',
-              }}
-            />
-          );
-        })}
-        <Button
-          size="small"
-          startIcon={<RateReviewRoundedIcon sx={{ fontSize: '14px !important' }} />}
-          onClick={() => setOpen(o => !o)}
-          sx={{ fontSize: '0.68rem', py: 0.25 }}
-        >
-          Annotate {targetLabel}
-        </Button>
-      </Box>
+    <Box sx={{ mt: inline ? 0 : 1 }}>
+      {!inline && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+          {showScores && <ScoreChips scores={scores} />}
+          <Button
+            size="small"
+            startIcon={<RateReviewRoundedIcon sx={{ fontSize: '14px !important' }} />}
+            onClick={() => setOpen(o => !o)}
+            sx={{ fontSize: '0.68rem', py: 0.25 }}
+          >
+            Annotate {targetLabel}
+          </Button>
+        </Box>
+      )}
 
       {open && (
-        <Box sx={{ mt: 1, p: 1.25, borderRadius: 1.5, border: theme => `1px solid ${theme.palette.divider}`, bgcolor: 'background.paper' }}>
+        <Box
+          sx={inline
+            ? {}
+            : { mt: 1, p: 1.25, borderRadius: 1.5, border: theme => `1px solid ${theme.palette.divider}`, bgcolor: 'background.paper' }}
+        >
           <Typography variant="statLabel" sx={{ color: 'text.secondary', display: 'block', mb: 0.75 }}>
             Dimension
           </Typography>
@@ -230,7 +255,7 @@ const AnnotateForm = ({ scores, targetLabel, onSave, saving, showScores = true }
             sx={{ mb: 1, '& .MuiInputBase-input': { fontSize: '0.75rem' } }}
           />
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
-            <Button size="small" onClick={() => { setOpen(false); resetForm(); }} sx={{ fontSize: '0.68rem' }}>Cancel</Button>
+            <Button size="small" onClick={handleCancel} sx={{ fontSize: '0.68rem' }}>Cancel</Button>
             <Button
               size="small"
               variant="contained"

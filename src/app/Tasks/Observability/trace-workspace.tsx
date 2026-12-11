@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Box, Stack, Typography, useTheme } from '@mui/material';
+import { Box, Button, Popover, Stack, Typography, useTheme } from '@mui/material';
+import RateReviewRoundedIcon from '@mui/icons-material/RateReviewRounded';
 import { Resizable } from 're-resizable';
 import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded';
 import TouchAppRoundedIcon from '@mui/icons-material/TouchAppRounded';
@@ -16,6 +17,7 @@ import TraceGraph from './trace-graph';
 import SpanDetail from './span-detail';
 import EvaluationContent from './evaluation-content';
 import PromptsContent from './prompts-content';
+import AnnotateForm, { ScoreChips } from './annotate-form';
 import type { AnnotationSavePayload } from './annotate-form';
 
 type PaneMode = 'span' | 'eval' | 'prompts';
@@ -170,23 +172,30 @@ const TraceWorkspace = ({
           showSettings={false}
           showFullScreenButton={false}
           headerActions={
-            <SegmentedToggle
-              size="small"
-              value={mode}
-              onChange={value => setMode(value as PaneMode)}
-              options={paneOptions}
-              aria-label="Pane content"
-            />
+            <Stack direction="row" spacing={1} alignItems="center">
+              <AnnotateButton
+                // On the Span tab annotate that step; elsewhere the whole trace.
+                defaultTarget={mode === 'span' && selectedObs ? 'step' : 'trace'}
+                stepName={selectedObs?.name}
+                spanScores={spanScores}
+                traceScores={humanScores}
+                onAnnotateSpan={onAnnotateSpan}
+                onAnnotateTrace={onAnnotateTrace}
+                saving={savingAnnotation}
+              />
+              <SegmentedToggle
+                size="small"
+                value={mode}
+                onChange={value => setMode(value as PaneMode)}
+                options={paneOptions}
+                aria-label="Pane content"
+              />
+            </Stack>
           }
         >
           {mode === 'span' && (
             selectedObs ? (
-              <SpanDetail
-                obs={selectedObs}
-                scores={spanScores}
-                onAnnotate={onAnnotateSpan}
-                savingAnnotation={savingAnnotation}
-              />
+              <SpanDetail obs={selectedObs} scores={spanScores} />
             ) : (
               <InfoMessage
                 message="Select a span from the trace to inspect its input, output and metadata."
@@ -203,8 +212,6 @@ const TraceWorkspace = ({
               checks={checks}
               metrics={metrics}
               humanScores={humanScores}
-              onAnnotateTrace={onAnnotateTrace}
-              savingAnnotation={savingAnnotation}
               onJumpToSpan={jumpToSpan}
             />
           )}
@@ -215,6 +222,89 @@ const TraceWorkspace = ({
         </ResponsiveCardTable>
       </Box>
     </Stack>
+  );
+};
+
+type AnnotateTarget = 'step' | 'trace';
+
+/** Always-visible entry point for human annotation, for the selected step or the whole trace. */
+const AnnotateButton = ({
+  defaultTarget,
+  stepName,
+  spanScores,
+  traceScores,
+  onAnnotateSpan,
+  onAnnotateTrace,
+  saving,
+}: {
+  defaultTarget: AnnotateTarget;
+  stepName?: string;
+  spanScores: Score[];
+  traceScores: Score[];
+  onAnnotateSpan: (payload: AnnotationSavePayload) => void;
+  onAnnotateTrace: (payload: AnnotationSavePayload) => void;
+  saving: boolean;
+}) => {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [target, setTarget] = useState<AnnotateTarget>(defaultTarget);
+  const canAnnotateStep = Boolean(stepName);
+  const activeTarget = target === 'step' && !canAnnotateStep ? 'trace' : target;
+  const scores = activeTarget === 'step' ? spanScores : traceScores;
+  const total = spanScores.length + traceScores.length;
+
+  const open = (event: React.MouseEvent<HTMLElement>) => {
+    setTarget(defaultTarget);
+    setAnchor(event.currentTarget);
+  };
+
+  return (
+    <>
+      <Button
+        size="small"
+        variant={anchor ? 'contained' : 'outlined'}
+        onClick={open}
+        startIcon={<RateReviewRoundedIcon sx={{ fontSize: '16px !important' }} />}
+        sx={{ fontSize: '0.72rem', py: 0.25, whiteSpace: 'nowrap' }}
+      >
+        Annotate{total > 0 ? ` · ${total}` : ''}
+      </Button>
+      <Popover
+        open={Boolean(anchor)}
+        anchorEl={anchor}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ paper: { sx: { width: 360, p: 1.5, mt: 0.5 } } }}
+      >
+        <Stack spacing={1.25}>
+          <SegmentedToggle
+            size="small"
+            fullWidth
+            value={activeTarget}
+            onChange={value => setTarget(value as AnnotateTarget)}
+            options={[
+              { value: 'step', label: stepName ? `Step: ${stepName}` : 'Step', disabled: !canAnnotateStep },
+              { value: 'trace', label: 'Whole trace' },
+            ]}
+            aria-label="Annotation target"
+          />
+          {scores.length > 0 && (
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+              <ScoreChips scores={scores} />
+            </Box>
+          )}
+          <AnnotateForm
+            key={activeTarget}
+            inline
+            scores={scores}
+            targetLabel={activeTarget}
+            onSave={activeTarget === 'step' ? onAnnotateSpan : onAnnotateTrace}
+            saving={saving}
+            onDone={() => setAnchor(null)}
+          />
+        </Stack>
+      </Popover>
+    </>
   );
 };
 

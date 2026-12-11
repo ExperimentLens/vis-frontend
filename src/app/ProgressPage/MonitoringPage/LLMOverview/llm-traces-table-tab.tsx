@@ -251,7 +251,7 @@ export default function LlmTracesTableTab() {
                 <Typography variant="body2" color="text.secondary">No traces match these filters.</Typography>
               </Stack>
             ) : (
-              <TraceList rows={rows} selectedId={selectedId} onSelect={setSelectedId} compact={Boolean(selected)} />
+              <TraceList rows={rows} selectedId={selectedId} onSelect={setSelectedId} />
             )}
           </Box>
         )}

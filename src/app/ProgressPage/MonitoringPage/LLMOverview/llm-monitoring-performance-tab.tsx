@@ -12,7 +12,7 @@ import CostOverTimeChart from './cost-over-time-chart';
 // import DistributionChart from './distribution-chart';
 import ErrorsOverTimeChart from './errors-over-time-chart';
 import LatencyOverTimeChart from './latency-over-time-chart';
-import LatencyPercentilesChart from './latency-percentiles-chart';
+// import LatencyPercentilesChart from './latency-percentiles-chart';
 import type { LatencyPercentiles } from './latency-percentiles-chart';
 import LlmKpiStrip from './llm-kpi-strip';
 import PerAgentProfileChart from './per-agent-profile-chart';
@@ -41,7 +41,6 @@ export default function LlmMonitoringPerformanceTab({
   details,
   isLoading,
   sessionCount,
-  latencies,
   tooltip,
   runNameById,
   showTracesTable = true,
@@ -81,9 +80,9 @@ export default function LlmMonitoringPerformanceTab({
         <ErrorsOverTimeChart details={details} experimentId={experimentId} isLoading={isLoading} />
       </Grid>
 
-      <Grid size={half} sx={{ textAlign: 'left' }}>
+      {/* <Grid size={half} sx={{ textAlign: 'left' }}>
         <LatencyPercentilesChart latencies={latencies} isLoading={isLoading} />
-      </Grid>
+      </Grid> */}
       {/* <Grid size={half} sx={{ textAlign: 'left', height: CHART_HEIGHT }}>
         <DistributionChart details={details} experimentId={experimentId} isLoading={isLoading} />
       </Grid> */}
@@ -91,10 +90,10 @@ export default function LlmMonitoringPerformanceTab({
       {multiAgent && (
         <>
           <Grid size={half} sx={{ textAlign: 'left' }}>
-            <PerAgentProfileChart details={details} />
+            <CallFrequencyChart details={details} />
           </Grid>
           <Grid size={half} sx={{ textAlign: 'left' }}>
-            <CallFrequencyChart details={details} />
+            <PerAgentProfileChart details={details} />
           </Grid>
         </>
       )}

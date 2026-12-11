@@ -15,7 +15,7 @@ export default function CallFrequencyChart({
 }) {
   const config = useVegaThemeConfig();
   const tooltip = useVegaTooltip();
-  const [by, setBy] = useState<'name' | 'type'>('name');
+  const [by, setBy] = useState<'name' | 'type'>('type');
 
   const rows = callFrequency(details, by).slice(0, 10);
   const hasData = rows.length > 0;
@@ -26,8 +26,8 @@ export default function CallFrequencyChart({
       value={by}
       onChange={v => setBy(v as 'name' | 'type')}
       options={[
-        { value: 'name', label: 'By agent' },
         { value: 'type', label: 'By type' },
+        { value: 'name', label: 'By agent' },
       ]}
     />
   );

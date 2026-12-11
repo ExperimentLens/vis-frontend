@@ -177,7 +177,7 @@ export default function DetectIssuesPanel({ details, runNameById }: Props) {
         </Button>
       }
       controlPanel={
-        <Stack spacing={1.25} sx={{ width: '100%' }}>
+        <Stack spacing={1.25} sx={{ width: '100%', maxHeight: 250 }}>
           <Box>
             <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary', display: 'block', mb: 0.5 }}>
               Judge model
